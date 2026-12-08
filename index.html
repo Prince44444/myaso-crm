@@ -281,7 +281,8 @@
     const uiState = {
       activeTab: 'home',
       chartPeriod: 'day', // 'day' | 'week' | 'month'
-      salesFilter: 'all', // 'all' | 'promo' | 'regular'
+      unitChartLine: 'standard', // 'standard' | 'premium'
+      salesFilter: 'all', // 'all' | 'standard' | 'premium' | 'promo'
       salesSearch: '',
       clientsSort: 'radar', // 'radar' | 'volume' | 'name'
       clientsSearch: '',
@@ -293,6 +294,24 @@
         unit: null
       }
     };
+
+    // Конфигурация линеек продукции
+    function getLineMeta(line) {
+      const isPrem = line === 'premium';
+      const s = appData ? appData.settings : {};
+      return {
+        id: isPrem ? 'premium' : 'standard',
+        label: isPrem ? 'Премиум' : 'Стандарт',
+        shortLabel: isPrem ? 'Прем.' : 'Станд.',
+        icon: isPrem ? '👑' : '🥩',
+        weightG: isPrem ? 240 : 300,
+        weightKg: isPrem ? 0.24 : 0.3,
+        unitPrice: isPrem ? (s.premiumUnitPrice ?? 230) : (s.unitPrice ?? 210),
+        promo3Price: isPrem ? (s.premiumPromo3Price ?? 600) : (s.promo3Price ?? 550),
+        pocketPercent: isPrem ? (s.premiumPocketPercent ?? 35) : (s.pocketPercent ?? 50),
+        accent: isPrem ? '#F59E0B' : '#FF6B4A'
+      };
+    }
 
     // Основное состояние данных
     let appData = null;
@@ -480,13 +499,18 @@
           unitPrice: 210,
           promo3Price: 550,
           pocketPercent: 50,
+          premiumUnitPrice: 230,
+          premiumPromo3Price: 600,
+          premiumPocketPercent: 35,
           startingFund: 0,
           defaultDailyRate: 1
         },
         inventory: {
           freezerStock: 0,
+          premiumFreezerStock: 0,
           emptyContainers: 0,
-          catConsumed: 0
+          catConsumed: 0,
+          premiumCatConsumed: 0
         },
         clients: [],
         sales: [],
@@ -497,43 +521,48 @@
     function createDemoState() {
       // Генерируем реалистичные даты относительно сегодняшнего дня
       const clients = [
-        { id: 'c_anna', name: 'Анна (Мейн-кун Ричи)', contact: 'Авито • Можайский', dailyRateOverride: null, notes: 'Берет стабильно по 10 шт, самовывоз вечером' },
+        { id: 'c_anna', name: 'Анна (Мейн-кун Ричи)', contact: 'Авито • Можайский', dailyRateOverride: null, notes: 'Берет стабильно по 10 шт Премиум, самовывоз вечером' },
         { id: 'c_dmitry', name: 'Дмитрий (2 бенгала)', contact: 'Авито • Кунцево', dailyRateOverride: null, notes: 'Два активных кота, улетает быстро' },
         { id: 'c_olga', name: 'Ольга (Британец Марсель)', contact: 'Авито • Сетунь', dailyRateOverride: null, notes: 'Любит без лишней моркови, берет по 5-7 шт' },
-        { id: 'c_maxim', name: 'Максим (Шотландец)', contact: 'Авито', dailyRateOverride: 1, notes: 'Первый пробный набор на 3 шт' },
-        { id: 'c_elena', name: 'Елена (Сибирская Муся)', contact: 'Авито • Одинцово', dailyRateOverride: null, notes: 'Берет по 8 шт раз в полторы недели' }
+        { id: 'c_maxim', name: 'Максим (Шотландец)', contact: 'Авито', dailyRateOverride: 1, notes: 'Первый пробный набор Премиум на 3 шт' },
+        { id: 'c_elena', name: 'Елена (Сибирская Муся)', contact: 'Авито • Одинцово', dailyRateOverride: null, notes: 'Берет по 8-10 шт раз в полторы недели' }
       ];
 
-      // Закупки за последние 3 недели
+      // Закупки за последние 3 недели (Стандарт + Премиум партия 10 471 ₽ / 81 шт)
       const purchases = [
         {
-          id: 'p_1', type: 'meat', date: daysAgoStr(21),
+          id: 'p_1', type: 'meat', line: 'standard', date: daysAgoStr(21),
           meatCost: 4850, containersCost: 540, qtyProduced: 38, weightKg: 11.4, containersBought: 60,
-          note: 'Первая крупная партия + упаковка контейнеров 60 шт'
+          note: 'Партия Стандарт + упаковка контейнеров 60 шт'
         },
         {
-          id: 'p_2', type: 'meat', date: daysAgoStr(11),
+          id: 'p_2', type: 'meat', line: 'standard', date: daysAgoStr(11),
           meatCost: 5100, containersCost: 0, qtyProduced: 40, weightKg: 12.0, containersBought: 0,
-          note: 'Закупка мяса на базе, контейнеры были в запасе'
+          note: 'Закупка мяса Стандарт на базе'
         },
         {
           id: 'p_3', type: 'containers', date: daysAgoStr(6),
           meatCost: 0, containersCost: 890, qtyProduced: 0, weightKg: 0, containersBought: 100,
-          note: 'Контейнеры 300 мл с крышками (100 шт на WB)'
+          note: 'Контейнеры с крышками (100 шт на WB)'
         },
         {
-          id: 'p_4', type: 'meat', date: daysAgoStr(3),
-          meatCost: 4600, containersCost: 0, qtyProduced: 36, weightKg: 10.8, containersBought: 0,
-          note: 'Свежая партия, отличные желудки и сердце'
+          id: 'p_4', type: 'meat', line: 'premium', date: daysAgoStr(4),
+          meatCost: 10471, containersCost: 0, qtyProduced: 81, weightKg: 19.4, containersBought: 0,
+          note: 'Первая крупная партия Премиум (240 г, ~129 ₽/шт)'
         }
       ];
 
-      // Хелпер создания демо-продажи
-      const makeSale = (id, daysAgo, clientId, qty, isPromo) => {
-        const total = calculateSalePrice(qty, isPromo, 210, 550);
-        const pocket = Math.round(total * 0.5);
+      // Хелпер создания демо-продажи с учетом линейки
+      const makeSale = (id, daysAgo, clientId, qty, isPromo, line = 'standard') => {
+        const isPrem = line === 'premium';
+        const uPrice = isPrem ? 230 : 210;
+        const pPrice = isPrem ? 600 : 550;
+        const pPct = isPrem ? 35 : 50;
+        const total = calculateSalePrice(qty, isPromo, uPrice, pPrice);
+        const pocket = Math.round(total * (pPct / 100));
         return {
           id,
+          line,
           date: daysAgoStr(daysAgo),
           clientId,
           qty,
@@ -546,46 +575,74 @@
       };
 
       const sales = [
-        // Анна: взяла 10 шт 19 дней назад, потом 10 шт 9 дней назад -> темп 10 дн / 10 шт = 1 дн/шт -> след заказ через 1 день! (В РАДАРЕ!)
-        makeSale('s_1', 19, 'c_anna', 10, true),
-        makeSale('s_2', 9, 'c_anna', 10, false),
-
-        // Дмитрий (2 бенгала): взял 10 шт 17 дней назад, потом 10 шт 11 дней назад (6 дн / 10 шт = 0.6 дн/шт), потом 10 шт 5 дней назад (6 дн -> след через 1 день) -> В РАДАРЕ!
-        makeSale('s_3', 17, 'c_dmitry', 10, true),
-        makeSale('s_4', 11, 'c_dmitry', 10, false),
-        makeSale('s_5', 6, 'c_dmitry', 8, false), // 8 * 0.6 = ~5 дней -> сегодня/просрочка 1 день!
-
-        // Ольга: 5 шт 15 дней назад, 7 шт 9 дней назад (6д/5шт = 1.2 дн/шт -> след через 8.4 дн -> сегодня/завтра)
-        makeSale('s_6', 15, 'c_olga', 5, true),
-        makeSale('s_7', 7, 'c_olga', 7, false),
-
-        // Максим: 1 заказ 4 дня назад на 3 шт -> базовый темп 1 шт/день -> пора писать!
-        makeSale('s_8', 4, 'c_maxim', 3, true),
-
-        // Елена: 8 шт 12 дней назад, 10 шт 2 дня назад -> запас хороший (~10-12 дней)
-        makeSale('s_9', 12, 'c_elena', 8, true),
-        makeSale('s_10', 2, 'c_elena', 10, false),
+        makeSale('s_1', 19, 'c_anna', 10, true, 'standard'),
+        makeSale('s_2', 9, 'c_anna', 10, false, 'premium'),
+        makeSale('s_3', 17, 'c_dmitry', 10, true, 'standard'),
+        makeSale('s_4', 11, 'c_dmitry', 10, false, 'standard'),
+        makeSale('s_5', 6, 'c_dmitry', 8, false, 'standard'),
+        makeSale('s_6', 15, 'c_olga', 5, true, 'standard'),
+        makeSale('s_7', 7, 'c_olga', 7, false, 'standard'),
+        makeSale('s_8', 4, 'c_maxim', 3, true, 'premium'),
+        makeSale('s_9', 12, 'c_elena', 8, true, 'standard'),
+        makeSale('s_10', 2, 'c_elena', 10, false, 'premium'),
       ];
 
-      // Подсчитаем реальный остаток по демо: произведено 38+40+36=114, продано 81, съела своя кошка 5 -> в морозилке 28
       return {
         isDemo: true,
         settings: {
           unitPrice: 210,
           promo3Price: 550,
           pocketPercent: 50,
-          startingFund: 6500,
+          premiumUnitPrice: 230,
+          premiumPromo3Price: 600,
+          premiumPocketPercent: 35,
+          startingFund: 12000,
           defaultDailyRate: 1
         },
         inventory: {
-          freezerStock: 28,
+          freezerStock: 18,
+          premiumFreezerStock: 58,
           emptyContainers: 46,
-          catConsumed: 5
+          catConsumed: 5,
+          premiumCatConsumed: 0
         },
         clients,
         sales,
         purchases
       };
+    }
+
+    function migrateData(data) {
+      let changed = false;
+      if (!data.settings) { data.settings = {}; changed = true; }
+      if (data.settings.unitPrice == null) { data.settings.unitPrice = 210; changed = true; }
+      if (data.settings.promo3Price == null) { data.settings.promo3Price = 550; changed = true; }
+      if (data.settings.pocketPercent == null) { data.settings.pocketPercent = 50; changed = true; }
+      if (data.settings.premiumUnitPrice == null) { data.settings.premiumUnitPrice = 230; changed = true; }
+      if (data.settings.premiumPromo3Price == null) { data.settings.premiumPromo3Price = 600; changed = true; }
+      if (data.settings.premiumPocketPercent == null) { data.settings.premiumPocketPercent = 35; changed = true; }
+      if (data.settings.startingFund == null) { data.settings.startingFund = 0; changed = true; }
+      if (data.settings.defaultDailyRate == null) { data.settings.defaultDailyRate = 1; changed = true; }
+
+      if (!data.inventory) { data.inventory = {}; changed = true; }
+      if (data.inventory.freezerStock == null) { data.inventory.freezerStock = 0; changed = true; }
+      if (data.inventory.premiumFreezerStock == null) { data.inventory.premiumFreezerStock = 0; changed = true; }
+      if (data.inventory.emptyContainers == null) { data.inventory.emptyContainers = 0; changed = true; }
+      if (data.inventory.catConsumed == null) { data.inventory.catConsumed = 0; changed = true; }
+      if (data.inventory.premiumCatConsumed == null) { data.inventory.premiumCatConsumed = 0; changed = true; }
+
+      if (!Array.isArray(data.clients)) { data.clients = []; changed = true; }
+      if (!Array.isArray(data.sales)) { data.sales = []; changed = true; }
+      if (!Array.isArray(data.purchases)) { data.purchases = []; changed = true; }
+
+      data.sales.forEach(s => {
+        if (!s.line) { s.line = 'standard'; changed = true; }
+      });
+      data.purchases.forEach(p => {
+        if (p.type === 'meat' && !p.line) { p.line = 'standard'; changed = true; }
+      });
+
+      return changed;
     }
 
     function loadData() {
@@ -595,6 +652,7 @@
           const parsed = JSON.parse(raw);
           if (parsed && parsed.settings && parsed.inventory) {
             appData = parsed;
+            if (migrateData(appData)) saveData();
             return;
           }
         }
@@ -668,6 +726,7 @@
           totalQty: 0,
           totalSpent: 0,
           usualQty: 3,
+          usualLine: 'standard',
           hasForecast: false,
           daysPerUnit: 1 / (client.dailyRateOverride || appData.settings.defaultDailyRate || 1),
           isSmartRate: false,
@@ -691,7 +750,9 @@
       const firstDate = dateEntries[0][0];
       const lastDate = dateEntries[dateEntries.length - 1][0];
       const lastBatchQty = dateEntries[dateEntries.length - 1][1];
-      const lastSingleOrderQty = sales[sales.length - 1].qty;
+      const lastSale = sales[sales.length - 1];
+      const lastSingleOrderQty = lastSale.qty;
+      const usualLine = lastSale.line === 'premium' ? 'premium' : 'standard';
 
       const defaultDaysPerUnit = 1 / (appData.settings.defaultDailyRate || 1);
       let daysPerUnit;
@@ -744,6 +805,7 @@
         daysPerUnit = defaultDaysPerUnit;
         isSmartRate = false;
       }
+
       const cycleDays = Math.max(1, Math.round(lastBatchQty * daysPerUnit));
       const nextOrderDate = addDaysStr(lastDate, cycleDays);
       const today = todayStr();
@@ -762,6 +824,7 @@
         totalQty,
         totalSpent,
         usualQty: lastSingleOrderQty,
+        usualLine,
         hasForecast: true,
         daysPerUnit,
         isSmartRate,
@@ -780,35 +843,70 @@
     }
 
     /**
-     * Общие финансовые и производственные показатели
+- Общие финансовые и производственные показатели (с разделением Стандарт / Премиум)
      */
     function computeMetrics() {
-      const totalRevenue = appData.sales.reduce((s, x) => s + x.totalPrice, 0);
-      const totalPocket = appData.sales.reduce((s, x) => s + x.pocketShare, 0);
-      const totalFundIncome = appData.sales.reduce((s, x) => s + x.fundShare, 0);
-      const totalQtySold = appData.sales.reduce((s, x) => s + x.qty, 0);
+      let totalRevenue = 0;
+      let totalPocket = 0;
+      let totalFundIncome = 0;
+      let totalQtySold = 0;
+      let stdRevenue = 0;
+      let premRevenue = 0;
+      let stdQtySold = 0;
+      let premQtySold = 0;
+
+      appData.sales.forEach(x => {
+        totalRevenue += x.totalPrice;
+        totalPocket += x.pocketShare;
+        totalFundIncome += x.fundShare;
+        totalQtySold += x.qty;
+        if (x.line === 'premium') {
+          premRevenue += x.totalPrice;
+          premQtySold += x.qty;
+        } else {
+          stdRevenue += x.totalPrice;
+          stdQtySold += x.qty;
+        }
+      });
 
       let totalMeatExpense = 0;
       let totalContainerExpense = 0;
       let totalProduced = 0;
       let totalContainersBought = 0;
-      let bestBatch = null;
+
+      let stdMeatExpense = 0;
+      let stdProduced = 0;
+      let stdBestBatch = null;
+
+      let premMeatExpense = 0;
+      let premProduced = 0;
+      let premBestBatch = null;
 
       appData.purchases.forEach(p => {
-        totalMeatExpense += (Number(p.meatCost) || 0);
-        totalContainerExpense += (Number(p.containersCost) || 0);
-        totalProduced += (Number(p.qtyProduced) || 0);
-        totalContainersBought += (Number(p.containersBought) || 0);
+        const mCost = Number(p.meatCost) || 0;
+        const cCost = Number(p.containersCost) || 0;
+        const qtyP = Number(p.qtyProduced) || 0;
+        const cBought = Number(p.containersBought) || 0;
 
-        if (p.type === 'meat' && p.qtyProduced > 0) {
-          const unitMeatCost = p.meatCost / p.qtyProduced;
-          if (!bestBatch || unitMeatCost < bestBatch.unitCost) {
-            bestBatch = {
-              date: p.date,
-              qty: p.qtyProduced,
-              unitCost: unitMeatCost,
-              cost: p.meatCost
-            };
+        totalMeatExpense += mCost;
+        totalContainerExpense += cCost;
+        totalProduced += qtyP;
+        totalContainersBought += cBought;
+
+        if (p.type === 'meat' && qtyP > 0) {
+          const unitMeatCost = mCost / qtyP;
+          if (p.line === 'premium') {
+            premMeatExpense += mCost;
+            premProduced += qtyP;
+            if (!premBestBatch || unitMeatCost < premBestBatch.unitCost) {
+              premBestBatch = { date: p.date, qty: qtyP, unitCost: unitMeatCost, cost: mCost };
+            }
+          } else {
+            stdMeatExpense += mCost;
+            stdProduced += qtyP;
+            if (!stdBestBatch || unitMeatCost < stdBestBatch.unitCost) {
+              stdBestBatch = { date: p.date, qty: qtyP, unitCost: unitMeatCost, cost: mCost };
+            }
           }
         }
       });
@@ -818,8 +916,7 @@
       const netProfit = totalRevenue - totalExpenses;
       const avgCheck = appData.sales.length > 0 ? Math.round(totalRevenue / appData.sales.length) : 0;
 
-      // Средняя себестоимость 1 банки (мясо + тара)
-      const avgMeatPerUnit = totalProduced > 0 ? (totalMeatExpense / totalProduced) : 0;
+      // Средняя стоимость 1 пустого контейнера
       let avgContainerPerUnit = 0;
       if (totalContainersBought > 0 && totalContainerExpense > 0) {
         avgContainerPerUnit = totalContainerExpense / totalContainersBought;
@@ -827,10 +924,20 @@
         avgContainerPerUnit = totalContainerExpense / totalProduced;
       }
 
-      const totalUnitCost = avgMeatPerUnit + avgContainerPerUnit;
-      const unitMargin = Math.max(0, appData.settings.unitPrice - totalUnitCost);
-      const marginPct = appData.settings.unitPrice > 0
-        ? Math.round((unitMargin / appData.settings.unitPrice) * 100)
+      // Экономика 1 банки Стандарт
+      const stdAvgMeatPerUnit = stdProduced > 0 ? (stdMeatExpense / stdProduced) : 0;
+      const stdUnitCost = stdAvgMeatPerUnit + (stdProduced > 0 ? avgContainerPerUnit : 0);
+      const stdUnitMargin = Math.max(0, appData.settings.unitPrice - stdUnitCost);
+      const stdMarginPct = appData.settings.unitPrice > 0
+        ? Math.round((stdUnitMargin / appData.settings.unitPrice) * 100)
+        : 0;
+
+      // Экономика 1 банки Премиум (эталон 10 471 / 81 = 129.27 ₽, если партий еще не внесено)
+      const premAvgMeatPerUnit = premProduced > 0 ? (premMeatExpense / premProduced) : 0;
+      const premUnitCost = premAvgMeatPerUnit + (premProduced > 0 ? avgContainerPerUnit : 0);
+      const premUnitMargin = Math.max(0, appData.settings.premiumUnitPrice - premUnitCost);
+      const premMarginPct = appData.settings.premiumUnitPrice > 0
+        ? Math.round((premUnitMargin / appData.settings.premiumUnitPrice) * 100)
         : 0;
 
       return {
@@ -845,22 +952,34 @@
         totalQtySold,
         totalProduced,
         avgCheck,
-        avgMeatPerUnit,
+        stdRevenue,
+        premRevenue,
+        stdQtySold,
+        premQtySold,
+        stdProduced,
+        premProduced,
         avgContainerPerUnit,
-        totalUnitCost,
-        unitMargin,
-        marginPct,
-        bestBatch
+        stdAvgMeatPerUnit,
+        stdUnitCost,
+        stdUnitMargin,
+        stdMarginPct,
+        stdBestBatch,
+        premAvgMeatPerUnit,
+        premUnitCost,
+        premUnitMargin,
+        premMarginPct,
+        premBestBatch
       };
     }
 
     function generateAvitoMessage(forecast) {
       const firstName = (forecast.client.name.split(' ')[0] || 'Здравствуйте').replace(/[()]/g, '');
       const qty = forecast.usualQty || 5;
+      const lineText = forecast.usualLine === 'premium' ? 'наш Премиум микс' : 'наш мясной микс';
       if (forecast.daysLeft <= 0) {
-        return `Здравствуйте, ${firstName}! 😊 Пишу напомнить о себе — по моим подсчетам, у вашего котика как раз должен заканчиваться наш мясной микс. Готовим свежую партию, отложить для вас привычные ${qty} шт? 🐾`;
+        return `Здравствуйте, ${firstName}! 😊 Пишу напомнить о себе — по моим подсчетам, у вашего котика как раз должен заканчиваться ${lineText}. Готовим свежую партию, отложить для вас привычные ${qty} шт? 🐾`;
       }
-      return `Здравствуйте, ${firstName}! 😊 Скоро у вашего котика подойдет к концу наш мясной микс. Если нужно, могу заранее отложить свежую партию (например, ${qty} шт), чтобы точно было в наличии! 🐾`;
+      return `Здравствуйте, ${firstName}! 😊 Скоро у вашего котика подойдет к концу ${lineText}. Если нужно, могу заранее отложить свежую партию (например, ${qty} шт), чтобы точно было в наличии! 🐾`;
     }
 
     /* =========================================================================
@@ -874,11 +993,15 @@
     }
 
     function renderAll() {
-      // Обновляем шапку
-      const stock = appData.inventory.freezerStock;
+      // Обновляем шапку (суммарный остаток в морозилке)
+      const stdStock = appData.inventory.freezerStock || 0;
+      const premStock = appData.inventory.premiumFreezerStock || 0;
+      const totalStock = stdStock + premStock;
       const headerStockEl = document.getElementById('header-freezer-count');
-      headerStockEl.textContent = `${stock} шт`;
-      headerStockEl.parentElement.className = stock <= 5
+      headerStockEl.innerHTML = premStock > 0
+        ? `${totalStock} шт <span class="text-[#F59E0B] ml-0.5">👑</span>`
+        : `${totalStock} шт`;
+      headerStockEl.parentElement.className = totalStock <= 5
         ? 'flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-300 active:scale-95 transition'
         : 'flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#38BDF8]/12 border border-[#38BDF8]/25 text-[#38BDF8] active:scale-95 transition';
 
@@ -950,11 +1073,26 @@
 
     function renderHomeTab(radarList) {
       const m = computeMetrics();
-      const pocketPct = appData.settings.pocketPercent;
-      const fundPct = 100 - pocketPct;
-      const stock = appData.inventory.freezerStock;
-      const stockKg = (stock * 0.3).toFixed(1);
-      const freezerFillPct = Math.max(0, Math.min(100, Math.round((stock / 45) * 100)));
+      const stdStock = appData.inventory.freezerStock || 0;
+      const premStock = appData.inventory.premiumFreezerStock || 0;
+      const totalStock = stdStock + premStock;
+      const stdKg = (stdStock * 0.3).toFixed(1);
+      const premKg = (premStock * 0.24).toFixed(1);
+      const totalKg = (stdStock * 0.3 + premStock * 0.24).toFixed(1);
+      const freezerFillPct = Math.max(0, Math.min(100, Math.round((totalStock / 100) * 100)));
+
+      // Данные для карточки экономики 1 банки по выбранной линейке
+      const isPremChart = uiState.unitChartLine === 'premium';
+      const uPrice = isPremChart ? appData.settings.premiumUnitPrice : appData.settings.unitPrice;
+      const uWeight = isPremChart ? '240 г' : '300 г';
+      const hasLineBatches = isPremChart ? m.premProduced > 0 : m.stdProduced > 0;
+      const uMeat = hasLineBatches
+        ? (isPremChart ? m.premAvgMeatPerUnit : m.stdAvgMeatPerUnit)
+        : (isPremChart ? 129.27 : 130);
+      const uCont = hasLineBatches ? m.avgContainerPerUnit : (isPremChart ? 0 : 9);
+      const uMargin = Math.max(0, uPrice - uMeat - uCont);
+      const uMarginPct = uPrice > 0 ? Math.round((uMargin / uPrice) * 100) : 0;
+      const uBestBatch = isPremChart ? m.premBestBatch : m.stdBestBatch;
 
       return `
         <!-- Главная финансовая карточка -->
@@ -963,7 +1101,7 @@
             <div>
               <p class="text-xs font-medium text-slate-400 flex items-center gap-1.5">
                 <span class="w-2 h-2 rounded-full bg-[#22C55E]"></span>
-                В мой карман (${pocketPct}%)
+                В мой карман (итого)
               </p>
               <div class="mt-1 text-[34px] font-extrabold tracking-tight text-[#22C55E] tnum leading-none">
                 ${formatRub(m.totalPocket)}
@@ -978,11 +1116,23 @@
             </div>
           </div>
 
+          <!-- Разбивка выручки по линейкам -->
+          <div class="mt-3 flex items-center gap-2 text-[11px] tnum">
+            <div class="flex-1 px-2.5 py-1.5 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-between">
+              <span class="text-slate-400">🥩 Станд.</span>
+              <span class="font-bold text-slate-200">${formatRub(m.stdRevenue)}</span>
+            </div>
+            <div class="flex-1 px-2.5 py-1.5 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/20 flex items-center justify-between">
+              <span class="text-amber-200/80">👑 Прем.</span>
+              <span class="font-bold text-[#FBBF24]">${formatRub(m.premRevenue)}</span>
+            </div>
+          </div>
+
           <!-- Подразделы фонда и расходов -->
-          <div class="mt-4 grid grid-cols-2 gap-2.5">
+          <div class="mt-3 grid grid-cols-2 gap-2.5">
             <div class="rounded-2xl bg-black/25 border border-white/[0.06] p-3">
               <div class="flex items-center justify-between">
-                <span class="text-[11px] text-slate-400">Фонд закупки (${fundPct}%)</span>
+                <span class="text-[11px] text-slate-400">Фонд закупки</span>
               </div>
               <div class="mt-1 text-base font-bold tnum ${m.fundBalance >= 0 ? 'text-white' : 'text-rose-400'}">
                 ${formatRub(m.fundBalance)}
@@ -1026,8 +1176,8 @@
               <div>
                 <p class="text-xs font-medium text-sky-200/80">Сейчас в морозилке</p>
                 <div class="flex items-baseline gap-2">
-                  <span class="text-2xl font-extrabold text-white tnum">${stock} шт</span>
-                  <span class="text-xs text-[#38BDF8] font-medium tnum">(${stockKg} кг)</span>
+                  <span class="text-2xl font-extrabold text-white tnum">${totalStock} шт</span>
+                  <span class="text-xs text-[#38BDF8] font-medium tnum">(${totalKg} кг)</span>
                 </div>
               </div>
             </div>
@@ -1038,19 +1188,41 @@
             </div>
           </div>
 
-          <!-- Полоска заполненности -->
-          <div class="mt-3 h-2 w-full rounded-full bg-white/[0.07] overflow-hidden">
-            <div class="h-full rounded-full transition-all duration-500 ${stock <= 5 ? 'bg-rose-500' : 'bg-gradient-to-r from-[#38BDF8] to-cyan-300'}" style="width: ${freezerFillPct}%"></div>
+          <!-- Раздельные остатки Стандарт / Премиум -->
+          <div class="mt-3 grid grid-cols-2 gap-2 tnum">
+            <div class="p-2.5 rounded-2xl bg-black/25 border border-white/[0.06]">
+              <p class="text-[10px] text-slate-400">🥩 Стандарт (300 г)</p>
+              <div class="flex items-baseline gap-1.5 mt-0.5">
+                <span class="text-base font-extrabold text-white">${stdStock} шт</span>
+                <span class="text-[10px] text-slate-400">${stdKg} кг</span>
+              </div>
+            </div>
+            <div class="p-2.5 rounded-2xl bg-[#F59E0B]/10 border border-[#F59E0B]/20">
+              <p class="text-[10px] text-amber-200/80">👑 Премиум (240 г)</p>
+              <div class="flex items-baseline gap-1.5 mt-0.5">
+                <span class="text-base font-extrabold text-[#FBBF24]">${premStock} шт</span>
+                <span class="text-[10px] text-amber-200/70">${premKg} кг</span>
+              </div>
+            </div>
           </div>
 
-          <div class="mt-3 grid grid-cols-2 gap-2">
-            <button onclick="openStockModal()" class="py-2.5 px-3 rounded-xl bg-white/[0.07] border border-white/[0.08] text-xs font-semibold text-slate-200 active:scale-95 transition">
+          <!-- Полоска заполненности -->
+          <div class="mt-3 h-2 w-full rounded-full bg-white/[0.07] overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-500 ${totalStock <= 5 ? 'bg-rose-500' : 'bg-gradient-to-r from-[#38BDF8] to-cyan-300'}" style="width: ${freezerFillPct}%"></div>
+          </div>
+
+          <div class="mt-3 space-y-2">
+            <button onclick="openStockModal()" class="w-full py-2.5 px-3 rounded-xl bg-white/[0.07] border border-white/[0.08] text-xs font-semibold text-slate-200 active:scale-95 transition">
               Скорректировать остаток
             </button>
-            <button onclick="feedOwnCat()" class="py-2.5 px-3 rounded-xl bg-[#38BDF8]/12 border border-[#38BDF8]/25 text-xs font-semibold text-[#38BDF8] active:scale-95 transition flex items-center justify-center gap-1.5">
-              <span>🐾</span>
-              <span>-1 своей кошке</span>
-            </button>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="feedOwnCat('standard')" class="py-2 px-3 rounded-xl bg-[#38BDF8]/12 border border-[#38BDF8]/25 text-xs font-semibold text-[#38BDF8] active:scale-95 transition flex items-center justify-center gap-1">
+                <span>-1 Станд. 🐾</span>
+              </button>
+              <button onclick="feedOwnCat('premium')" class="py-2 px-3 rounded-xl bg-[#F59E0B]/12 border border-[#F59E0B]/25 text-xs font-semibold text-[#FBBF24] active:scale-95 transition flex items-center justify-center gap-1">
+                <span>-1 Прем. 👑</span>
+              </button>
+            </div>
           </div>
         </section>
 
@@ -1099,14 +1271,20 @@
 
         <!-- График 2: Экономика 1 банки + KPI -->
         <section class="glass-card rounded-[22px] p-4 space-y-4">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-bold text-white">Экономика 1 банки (300 г)</h2>
-              <p class="text-[11px] text-slate-400">Из цены ${formatRub(appData.settings.unitPrice)}</p>
+              <h2 class="text-sm font-bold text-white">Экономика 1 банки (${uWeight})</h2>
+              <p class="text-[11px] text-slate-400">Из цены ${formatRub(uPrice)}${!hasLineBatches ? ' (эталон)' : ''}</p>
             </div>
             <span class="px-2.5 py-1 rounded-xl bg-[#22C55E]/15 text-[#22C55E] text-xs font-bold tnum">
-              Маржа ${m.marginPct}%
+              Маржа ${uMarginPct}%
             </span>
+          </div>
+
+          <!-- Переключатель Стандарт / Премиум -->
+          <div class="grid grid-cols-2 p-1 rounded-xl bg-black/35 border border-white/[0.06] text-xs font-bold">
+            <button onclick="setUnitChartLine('standard')" class="py-1.5 rounded-lg transition ${!isPremChart ? 'bg-[#FF6B4A]/20 text-[#FF6B4A]' : 'text-slate-400'}">🥩 Стандарт ${appData.settings.unitPrice} ₽</button>
+            <button onclick="setUnitChartLine('premium')" class="py-1.5 rounded-lg transition ${isPremChart ? 'bg-[#F59E0B]/20 text-[#FBBF24]' : 'text-slate-400'}">👑 Премиум ${appData.settings.premiumUnitPrice} ₽</button>
           </div>
 
           <div class="grid grid-cols-5 gap-3 items-center">
@@ -1114,21 +1292,21 @@
               <canvas id="unit-chart"></canvas>
               <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span class="text-xs text-slate-400">Маржа</span>
-                <span class="text-base font-extrabold text-[#22C55E] tnum">+${Math.round(m.unitMargin)} ₽</span>
+                <span class="text-base font-extrabold text-[#22C55E] tnum">+${Math.round(uMargin)} ₽</span>
               </div>
             </div>
             <div class="col-span-3 space-y-2 text-xs">
               <div class="flex items-center justify-between p-2 rounded-xl bg-white/[0.03]">
-                <span class="flex items-center gap-2 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-[#FF6B4A]"></span>Мясо</span>
-                <span class="font-bold tnum">${Math.round(m.avgMeatPerUnit)} ₽</span>
+                <span class="flex items-center gap-2 text-slate-300"><span class="w-2.5 h-2.5 rounded-full ${isPremChart ? 'bg-[#F59E0B]' : 'bg-[#FF6B4A]'}"></span>Мясо</span>
+                <span class="font-bold tnum">${Math.round(uMeat)} ₽</span>
               </div>
               <div class="flex items-center justify-between p-2 rounded-xl bg-white/[0.03]">
                 <span class="flex items-center gap-2 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-[#38BDF8]"></span>Контейнер</span>
-                <span class="font-bold tnum">${Math.round(m.avgContainerPerUnit)} ₽</span>
+                <span class="font-bold tnum">${Math.round(uCont)} ₽</span>
               </div>
               <div class="flex items-center justify-between p-2 rounded-xl bg-white/[0.03]">
                 <span class="flex items-center gap-2 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-[#22C55E]"></span>Чистая маржа</span>
-                <span class="font-bold text-[#22C55E] tnum">+${Math.round(m.unitMargin)} ₽</span>
+                <span class="font-bold text-[#22C55E] tnum">+${Math.round(uMargin)} ₽</span>
               </div>
             </div>
           </div>
@@ -1138,14 +1316,15 @@
             <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-2.5 text-center">
               <p class="text-[10px] text-slate-400">Продано всего</p>
               <p class="text-sm font-extrabold text-white tnum mt-0.5">${m.totalQtySold} шт</p>
+              <p class="text-[9px] text-slate-400 tnum">С:${m.stdQtySold} • П:${m.premQtySold}</p>
             </div>
-            <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-2.5 text-center">
+            <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-2.5 text-center flex flex-col justify-center">
               <p class="text-[10px] text-slate-400">Средний чек</p>
               <p class="text-sm font-extrabold text-white tnum mt-0.5">${formatRub(m.avgCheck)}</p>
             </div>
-            <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-2.5 text-center">
+            <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-2.5 text-center flex flex-col justify-center">
               <p class="text-[10px] text-slate-400">Лучшая партия</p>
-              <p class="text-sm font-extrabold text-[#38BDF8] tnum mt-0.5">${m.bestBatch ? Math.round(m.bestBatch.unitCost) + ' ₽/шт' : '—'}</p>
+              <p class="text-sm font-extrabold text-[#38BDF8] tnum mt-0.5">${uBestBatch ? Math.round(uBestBatch.unitCost) + ' ₽/шт' : '—'}</p>
             </div>
           </div>
         </section>
@@ -1167,6 +1346,7 @@
       }
 
       const initial = (f.client.name.trim()[0] || '?').toUpperCase();
+      const lineIcon = f.usualLine === 'premium' ? '👑' : '🥩';
 
       return `
         <div class="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-between gap-2">
@@ -1178,7 +1358,7 @@
               <p class="text-xs font-bold text-white truncate">${escapeHtml(f.client.name)}</p>
               <div class="flex items-center gap-1.5 mt-1">
                 <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badgeCls}">${badgeText}</span>
-                <span class="text-[10px] text-slate-400 tnum">обычно ${f.usualQty} шт</span>
+                <span class="text-[10px] text-slate-400 tnum">${lineIcon} ${f.usualQty} шт</span>
               </div>
             </div>
           </div>
@@ -1188,7 +1368,7 @@
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
               </svg>
             </button>
-            <button onclick="openSaleModal('${f.client.id}', ${f.usualQty})" title="Повторить заказ" class="w-8 h-8 rounded-xl bg-[#FF6B4A]/20 border border-[#FF6B4A]/30 flex items-center justify-center text-[#FF6B4A] active:scale-90 transition">
+            <button onclick="openSaleModal('${f.client.id}', ${f.usualQty}, '${f.usualLine}')" title="Повторить заказ" class="w-8 h-8 rounded-xl bg-[#FF6B4A]/20 border border-[#FF6B4A]/30 flex items-center justify-center text-[#FF6B4A] active:scale-90 transition">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             </button>
           </div>
@@ -1198,6 +1378,11 @@
 
     function setChartPeriod(period) {
       uiState.chartPeriod = period;
+      renderAll();
+    }
+
+    function setUnitChartLine(line) {
+      uiState.unitChartLine = line;
       renderAll();
     }
 
@@ -1312,12 +1497,16 @@
         }
       });
 
-      // 2. Кольцевой график себестоимости 1 банки
+      // 2. Кольцевой график себестоимости 1 банки (по выбранной линейке)
       const m = computeMetrics();
-      const hasData = m.totalProduced > 0;
-      const meatVal = hasData ? Math.round(m.avgMeatPerUnit) : 130;
-      const contVal = hasData ? Math.round(m.avgContainerPerUnit) : 9;
-      const margVal = hasData ? Math.max(0, Math.round(m.unitMargin)) : 71;
+      const isPremChart = uiState.unitChartLine === 'premium';
+      const uPrice = isPremChart ? appData.settings.premiumUnitPrice : appData.settings.unitPrice;
+      const hasData = isPremChart ? m.premProduced > 0 : m.stdProduced > 0;
+      const meatVal = hasData
+        ? Math.round(isPremChart ? m.premAvgMeatPerUnit : m.stdAvgMeatPerUnit)
+        : (isPremChart ? 129 : 130);
+      const contVal = hasData ? Math.round(m.avgContainerPerUnit) : (isPremChart ? 0 : 9);
+      const margVal = Math.max(0, uPrice - meatVal - contVal);
 
       uiState.charts.unit = new Chart(unitCanvas.getContext('2d'), {
         type: 'doughnut',
@@ -1325,7 +1514,7 @@
           labels: ['Мясо', 'Контейнер', 'Маржа'],
           datasets: [{
             data: [meatVal, contVal, margVal],
-            backgroundColor: ['#FF6B4A', '#38BDF8', '#22C55E'],
+            backgroundColor: [isPremChart ? '#F59E0B' : '#FF6B4A', '#38BDF8', '#22C55E'],
             borderColor: '#151924',
             borderWidth: 3,
             hoverOffset: 4
@@ -1413,8 +1602,10 @@
 
       const filtered = appData.sales
         .filter(s => {
+          const line = s.line === 'premium' ? 'premium' : 'standard';
+          if (uiState.salesFilter === 'standard' && line !== 'standard') return false;
+          if (uiState.salesFilter === 'premium' && line !== 'premium') return false;
           if (uiState.salesFilter === 'promo' && !s.isPromoApplied) return false;
-          if (uiState.salesFilter === 'regular' && s.isPromoApplied) return false;
           if (query) {
             const client = getClientById(s.clientId);
             const name = client ? client.name.toLowerCase() : '';
@@ -1455,12 +1646,13 @@
           <div class="flex gap-2 overflow-x-auto no-scrollbar">
             ${[
               { k: 'all', l: 'Все' },
-              { k: 'regular', l: 'Постоянные' },
-              { k: 'promo', l: 'Скидка 3 за 550 ₽' }
+              { k: 'standard', l: '🥩 Стандарт' },
+              { k: 'premium', l: '👑 Премиум' },
+              { k: 'promo', l: 'Акция' }
             ].map(f => `
               <button onclick="uiState.salesFilter='${f.k}'; renderAll()" class="px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 border transition ${
                 uiState.salesFilter === f.k
-                  ? 'bg-[#FF6B4A]/15 border-[#FF6B4A]/40 text-[#FF6B4A]'
+                  ? (f.k === 'premium' ? 'bg-[#F59E0B]/15 border-[#F59E0B]/40 text-[#FBBF24]' : 'bg-[#FF6B4A]/15 border-[#FF6B4A]/40 text-[#FF6B4A]')
                   : 'bg-white/[0.04] border-white/[0.07] text-slate-400'
               }">${f.l}</button>
             `).join('')}
@@ -1485,15 +1677,20 @@
                 ${list.map(s => {
                   const client = getClientById(s.clientId);
                   const clientName = client ? client.name : 'Удаленный клиент';
+                  const isPrem = s.line === 'premium';
+                  const weightKg = (s.qty * (isPrem ? 0.24 : 0.3)).toFixed(2).replace(/\.00$/, '.0');
                   return `
-                    <div class="glass-card rounded-[20px] p-3.5 flex items-center justify-between gap-3">
+                    <div class="glass-card rounded-[20px] p-3.5 flex items-center justify-between gap-3 ${isPrem ? 'border-[#F59E0B]/20' : ''}">
                       <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-1.5 flex-wrap">
                           <p class="text-sm font-bold text-white truncate">${escapeHtml(clientName)}</p>
+                          <span class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            isPrem ? 'bg-[#F59E0B]/15 text-[#FBBF24] border border-[#F59E0B]/25' : 'bg-white/[0.07] text-slate-300'
+                          }">${isPrem ? '👑 Премиум 240г' : 'Стандарт 300г'}</span>
                           ${s.isPromoApplied ? `<span class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FF6B4A]/15 text-[#FF6B4A]">Акция</span>` : ''}
                         </div>
                         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[11px] text-slate-400 tnum">
-                          <span class="text-slate-200 font-semibold">${s.qty} шт (${(s.qty * 0.3).toFixed(1)} кг)</span>
+                          <span class="text-slate-200 font-semibold">${s.qty} шт (${weightKg} кг)</span>
                           <span class="text-[#22C55E]">+${formatRub(s.pocketShare)} карман</span>
                           <span>+${formatRub(s.fundShare)} фонд</span>
                         </div>
@@ -1532,9 +1729,10 @@
           <div class="flex items-center justify-between gap-2">
             <div>
               <p class="text-[11px] text-slate-400">Средняя себестоимость банки</p>
-              <div class="flex items-baseline gap-2 mt-0.5">
-                <span class="text-2xl font-extrabold text-white tnum">${m.totalProduced > 0 ? Math.round(m.totalUnitCost) + ' ₽' : '—'}</span>
-                ${m.totalProduced > 0 ? `<span class="text-xs font-bold text-[#22C55E] tnum">+${Math.round(m.unitMargin)} ₽ маржа</span>` : ''}
+              <div class="flex items-center gap-2.5 mt-1 tnum">
+                <span class="text-sm font-extrabold text-white">🥩 ${m.stdProduced > 0 ? Math.round(m.stdUnitCost) + ' ₽' : '—'}</span>
+                <span class="text-slate-600">|</span>
+                <span class="text-sm font-extrabold text-[#FBBF24]">👑 ${m.premProduced > 0 ? Math.round(m.premUnitCost) + ' ₽' : '—'}</span>
               </div>
             </div>
             <button onclick="openPurchaseModal('meat')" class="px-4 py-2.5 rounded-2xl bg-[#22C55E] text-slate-950 text-xs font-bold shadow-lg shadow-[#22C55E]/20 active:scale-95 transition shrink-0">
@@ -1571,7 +1769,7 @@
               </div>
               <div>
                 <h2 class="text-sm font-bold text-white">Калькулятор мяса на партию</h2>
-                <p class="text-[11px] text-slate-400">Точная граммовка по вашему рецепту</p>
+                <p class="text-[11px] text-slate-400">Точная граммовка по рецепту Стандарт</p>
               </div>
             </div>
             <svg class="w-5 h-5 text-slate-400 transition-transform ${uiState.calcOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
@@ -1594,27 +1792,30 @@
             </div>
           ` : sorted.map(p => {
             const isMeat = p.type === 'meat';
+            const isPrem = isMeat && p.line === 'premium';
+            const lineRetail = isPrem ? appData.settings.premiumUnitPrice : appData.settings.unitPrice;
             const totalSpent = (p.meatCost || 0) + (p.containersCost || 0);
-            const unitCost = isMeat && p.qtyProduced > 0 ? Math.round(p.meatCost / p.qtyProduced) : 0;
-            const unitMargin = isMeat && p.qtyProduced > 0 ? (appData.settings.unitPrice - unitCost) : 0;
+            const unitCost = isMeat && p.qtyProduced > 0 ? (p.meatCost / p.qtyProduced) : 0;
+            const unitMargin = isMeat && p.qtyProduced > 0 ? Math.round(lineRetail - unitCost) : 0;
 
             return `
-              <div class="glass-card rounded-[20px] p-3.5 space-y-2">
+              <div class="glass-card rounded-[20px] p-3.5 space-y-2 ${isPrem ? 'border-[#F59E0B]/20' : ''}">
                 <div class="flex items-start justify-between gap-2">
                   <div class="flex items-center gap-2.5 min-w-0">
                     <div class="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center ${
-                      isMeat ? 'bg-[#FF6B4A]/15 text-[#FF6B4A]' : 'bg-[#38BDF8]/15 text-[#38BDF8]'
+                      !isMeat ? 'bg-[#38BDF8]/15 text-[#38BDF8]' : (isPrem ? 'bg-[#F59E0B]/15 text-[#FBBF24]' : 'bg-[#FF6B4A]/15 text-[#FF6B4A]')
                     }">
-                      ${isMeat ? '🥩' : '📦'}
+                      ${!isMeat ? '📦' : (isPrem ? '👑' : '🥩')}
                     </div>
                     <div class="min-w-0">
-                      <div class="flex items-center gap-2">
+                      <div class="flex items-center gap-1.5 flex-wrap">
                         <p class="text-sm font-bold text-white">${isMeat ? `Партия: +${p.qtyProduced} шт` : 'Контейнеры / Расходы'}</p>
+                        ${isMeat ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md ${isPrem ? 'bg-[#F59E0B]/15 text-[#FBBF24]' : 'bg-white/[0.07] text-slate-300'}">${isPrem ? 'Премиум' : 'Стандарт'}</span>` : ''}
                         <span class="text-[10px] text-slate-400">${formatDateHuman(p.date)}</span>
                       </div>
                       <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-slate-400 tnum">
                         ${isMeat ? `
-                          <span>Себест. <b class="text-slate-200">${unitCost} ₽/шт</b></span>
+                          <span>Себест. <b class="text-slate-200">${unitCost.toFixed(1).replace(/\.0$/, '')} ₽/шт</b></span>
                           <span class="text-[#22C55E]">Маржа +${unitMargin} ₽</span>
                           ${p.weightKg ? `<span>${p.weightKg} кг</span>` : ''}
                         ` : `
@@ -1880,8 +2081,8 @@
               <span>💬</span>
               <span>Сообщение Авито</span>
             </button>
-            <button onclick="openSaleModal('${f.client.id}', ${f.usualQty})" class="py-2 px-3 rounded-xl bg-[#FF6B4A]/15 border border-[#FF6B4A]/30 text-xs font-bold text-[#FF6B4A] active:scale-95 transition">
-              Повторить (${f.usualQty} шт)
+            <button onclick="openSaleModal('${f.client.id}', ${f.usualQty}, '${f.usualLine}')" class="py-2 px-3 rounded-xl bg-[#FF6B4A]/15 border border-[#FF6B4A]/30 text-xs font-bold text-[#FF6B4A] active:scale-95 transition">
+              Повторить (${f.usualLine === 'premium' ? '👑 ' : ''}${f.usualQty} шт)
             </button>
           </div>
         </div>
@@ -1924,28 +2125,33 @@
     }
 
     /* =========================================================================
-       МОДАЛКА: + ПРОДАЖА (МАКСИМАЛЬНО БЫСТРЫЙ ВВОД)
+       МОДАЛКА: + ПРОДАЖА (СТАНДАРТ / ПРЕМИУМ / МИКС)
        ========================================================================= */
 
     const saleForm = {
+      mode: 'standard', // 'standard' | 'premium' | 'mix'
       clientId: null,
       newClientName: '',
       qty: 3,
+      mixStdQty: 3,
+      mixPremQty: 3,
       applyPromo: true,
       manualPrice: null,
       date: todayStr(),
       note: ''
     };
 
-    function openSaleModal(preselectClientId = null, preselectQty = null) {
+    function openSaleModal(preselectClientId = null, preselectQty = null, preselectLine = 'standard') {
+      saleForm.mode = (preselectLine === 'premium' || preselectLine === 'mix') ? preselectLine : 'standard';
       saleForm.clientId = preselectClientId;
       saleForm.newClientName = preselectClientId ? (getClientById(preselectClientId)?.name || '') : '';
       saleForm.qty = preselectQty || 3;
+      saleForm.mixStdQty = 3;
+      saleForm.mixPremQty = 3;
       saleForm.manualPrice = null;
       saleForm.date = todayStr();
       saleForm.note = '';
 
-      // Автоматически определяем новичок или постоянный
       syncPromoByClient();
       renderSaleModal();
     }
@@ -1955,7 +2161,6 @@
         const pastOrders = getClientSales(saleForm.clientId).length;
         saleForm.applyPromo = pastOrders === 0;
       } else {
-        // Проверяем, не совпадает ли введенное имя с существующим клиентом
         const trimmed = saleForm.newClientName.trim().toLowerCase();
         const match = trimmed ? appData.clients.find(c => c.name.trim().toLowerCase() === trimmed) : null;
         if (match) {
@@ -1967,32 +2172,97 @@
       }
     }
 
+    function setSaleMode(mode) {
+      saleForm.mode = mode;
+      saleForm.manualPrice = null;
+      renderSaleModal();
+    }
+
+    function computeSaleFormTotals() {
+      const stdMeta = getLineMeta('standard');
+      const premMeta = getLineMeta('premium');
+
+      if (saleForm.mode === 'mix') {
+        const sq = Math.max(0, Number(saleForm.mixStdQty) || 0);
+        const pq = Math.max(0, Number(saleForm.mixPremQty) || 0);
+        const stdAuto = calculateSalePrice(sq, saleForm.applyPromo, stdMeta.unitPrice, stdMeta.promo3Price);
+        const premAuto = calculateSalePrice(pq, saleForm.applyPromo, premMeta.unitPrice, premMeta.promo3Price);
+        const autoPrice = stdAuto + premAuto;
+        const finalPrice = saleForm.manualPrice !== null ? saleForm.manualPrice : autoPrice;
+
+        // Пропорциональное распределение при ручной цене
+        const ratio = autoPrice > 0 ? (finalPrice / autoPrice) : 1;
+        const stdPrice = Math.round(stdAuto * ratio);
+        const premPrice = Math.max(0, finalPrice - stdPrice);
+
+        const stdPocket = Math.round(stdPrice * (stdMeta.pocketPercent / 100));
+        const premPocket = Math.round(premPrice * (premMeta.pocketPercent / 100));
+        const pocketShare = stdPocket + premPocket;
+        const fundShare = finalPrice - pocketShare;
+
+        const stdSaving = (saleForm.applyPromo && sq >= 3) ? (stdMeta.unitPrice * 3 - stdMeta.promo3Price) : 0;
+        const premSaving = (saleForm.applyPromo && pq >= 3) ? (premMeta.unitPrice * 3 - premMeta.promo3Price) : 0;
+
+        return {
+          isMix: true,
+          sq, pq,
+          stdPrice, premPrice,
+          autoPrice, finalPrice,
+          pocketShare, fundShare,
+          weightKg: (sq * 0.3 + pq * 0.24).toFixed(2).replace(/\.00$/, '.0'),
+          savings: stdSaving + premSaving,
+          promoEligible: sq >= 3 || pq >= 3
+        };
+      }
+
+      const meta = getLineMeta(saleForm.mode);
+      const q = Math.max(1, Number(saleForm.qty) || 1);
+      const autoPrice = calculateSalePrice(q, saleForm.applyPromo, meta.unitPrice, meta.promo3Price);
+      const finalPrice = saleForm.manualPrice !== null ? saleForm.manualPrice : autoPrice;
+      const pocketShare = Math.round(finalPrice * (meta.pocketPercent / 100));
+      const fundShare = finalPrice - pocketShare;
+      const savings = (saleForm.applyPromo && q >= 3) ? (meta.unitPrice * 3 - meta.promo3Price) : 0;
+
+      return {
+        isMix: false,
+        meta,
+        q,
+        autoPrice, finalPrice,
+        pocketShare, fundShare,
+        weightKg: (q * meta.weightKg).toFixed(2).replace(/\.00$/, '.0'),
+        savings,
+        promoEligible: q >= 3
+      };
+    }
+
     function renderSaleModal() {
-      // Популярные клиенты для чипсов (по числу заказов / последнему заказу)
       const topClients = [...appData.clients]
         .sort((a, b) => getClientSales(b.id).length - getClientSales(a.id).length)
         .slice(0, 8);
 
       const pastOrders = saleForm.clientId ? getClientSales(saleForm.clientId).length : 0;
       const isNewClient = pastOrders === 0;
-      const autoPrice = calculateSalePrice(saleForm.qty, saleForm.applyPromo);
-      const finalPrice = saleForm.manualPrice !== null ? saleForm.manualPrice : autoPrice;
-      const pocketPct = appData.settings.pocketPercent;
-      const pocketShare = Math.round(finalPrice * (pocketPct / 100));
-      const fundShare = finalPrice - pocketShare;
-      const stockAfter = appData.inventory.freezerStock - saleForm.qty;
-      const savings = (saleForm.applyPromo && saleForm.qty >= 3)
-        ? (appData.settings.unitPrice * 3 - appData.settings.promo3Price)
-        : 0;
-
+      const calc = computeSaleFormTotals();
+      const isPrem = saleForm.mode === 'premium';
+      const isMix = saleForm.mode === 'mix';
       const tStr = todayStr();
       const yStr = daysAgoStr(1);
+
+      const stdStockAfter = (appData.inventory.freezerStock || 0) - (isMix ? calc.sq : (isPrem ? 0 : calc.q));
+      const premStockAfter = (appData.inventory.premiumFreezerStock || 0) - (isMix ? calc.pq : (isPrem ? calc.q : 0));
 
       openSheetModal(`
         <div class="p-5 space-y-4">
           <div class="flex items-center justify-between">
             <h2 class="text-lg font-extrabold text-white">Новая продажа</h2>
             <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-slate-400">✕</button>
+          </div>
+
+          <!-- Выбор линейки: Стандарт / Премиум / Микс -->
+          <div class="grid grid-cols-3 p-1 rounded-2xl bg-black/35 border border-white/[0.06] text-xs font-bold gap-1">
+            <button type="button" onclick="setSaleMode('standard')" class="py-2 rounded-xl transition ${saleForm.mode === 'standard' ? 'bg-[#FF6B4A] text-white shadow' : 'text-slate-400'}">🥩 Стандарт</button>
+            <button type="button" onclick="setSaleMode('premium')" class="py-2 rounded-xl transition ${saleForm.mode === 'premium' ? 'bg-[#F59E0B] text-slate-950 shadow' : 'text-slate-400'}">👑 Премиум</button>
+            <button type="button" onclick="setSaleMode('mix')" class="py-2 rounded-xl transition ${saleForm.mode === 'mix' ? 'bg-white/20 text-white shadow' : 'text-slate-400'}">🔀 Микс</button>
           </div>
 
           <!-- Клиент -->
@@ -2021,45 +2291,75 @@
           </div>
 
           <!-- Количество -->
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <label class="text-xs font-semibold text-slate-400">Количество упаковок (300 г)</label>
-              <span id="sale-weight-hint" class="text-xs text-slate-400 tnum">${(saleForm.qty * 0.3).toFixed(1)} кг</span>
-            </div>
+          ${isMix ? `
+            <div class="space-y-2.5">
+              <div class="p-3 rounded-2xl bg-black/25 border border-white/[0.08] space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-bold text-slate-200">🥩 Стандарт (300 г • ${appData.settings.unitPrice} ₽)</span>
+                  <span class="text-slate-400 tnum">${(saleForm.mixStdQty * 0.3).toFixed(1)} кг</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="setMixQty('standard', saleForm.mixStdQty - 1)" class="w-10 h-10 rounded-xl bg-white/[0.07] border border-white/10 text-lg font-bold text-white active:scale-90">−</button>
+                  <input type="number" min="0" value="${saleForm.mixStdQty}" oninput="setMixQty('standard', Number(this.value)||0)" class="flex-1 h-10 text-center rounded-xl bg-black/40 border border-white/10 text-base font-extrabold text-white tnum" />
+                  <button type="button" onclick="setMixQty('standard', saleForm.mixStdQty + 1)" class="w-10 h-10 rounded-xl bg-white/[0.07] border border-white/10 text-lg font-bold text-white active:scale-90">+</button>
+                </div>
+              </div>
 
-            <div class="flex items-center gap-2">
-              <button type="button" onclick="changeSaleQty(-1)" class="w-12 h-12 rounded-2xl bg-white/[0.07] border border-white/10 text-xl font-bold text-white active:scale-90 transition">−</button>
-              <input id="sale-qty-input" type="number" min="1" value="${saleForm.qty}" oninput="setSaleQty(Number(this.value)||1)" class="flex-1 h-12 text-center rounded-2xl bg-black/35 border border-white/10 text-xl font-extrabold text-white tnum focus:outline-none focus:border-[#FF6B4A]" />
-              <button type="button" onclick="changeSaleQty(1)" class="w-12 h-12 rounded-2xl bg-white/[0.07] border border-white/10 text-xl font-bold text-white active:scale-90 transition">+</button>
+              <div class="p-3 rounded-2xl bg-[#F59E0B]/10 border border-[#F59E0B]/25 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-bold text-[#FBBF24]">👑 Премиум (240 г • ${appData.settings.premiumUnitPrice} ₽)</span>
+                  <span class="text-amber-200/70 tnum">${(saleForm.mixPremQty * 0.24).toFixed(2)} кг</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="setMixQty('premium', saleForm.mixPremQty - 1)" class="w-10 h-10 rounded-xl bg-black/30 border border-[#F59E0B]/30 text-lg font-bold text-[#FBBF24] active:scale-90">−</button>
+                  <input type="number" min="0" value="${saleForm.mixPremQty}" oninput="setMixQty('premium', Number(this.value)||0)" class="flex-1 h-10 text-center rounded-xl bg-black/40 border border-[#F59E0B]/30 text-base font-extrabold text-[#FBBF24] tnum" />
+                  <button type="button" onclick="setMixQty('premium', saleForm.mixPremQty + 1)" class="w-10 h-10 rounded-xl bg-black/30 border border-[#F59E0B]/30 text-lg font-bold text-[#FBBF24] active:scale-90">+</button>
+                </div>
+              </div>
             </div>
+          ` : `
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-semibold text-slate-400">Количество (${calc.meta.weightG} г • ${calc.meta.unitPrice} ₽)</label>
+                <span id="sale-weight-hint" class="text-xs text-slate-400 tnum">${calc.weightKg} кг</span>
+              </div>
 
-            <div class="grid grid-cols-6 gap-1.5">
-              ${[1, 3, 5, 10, 15, 20].map(q => `
-                <button type="button" onclick="setSaleQty(${q})" class="sale-qty-chip py-2 rounded-xl text-xs font-bold border tnum transition ${
-                  saleForm.qty === q ? 'bg-[#FF6B4A]/20 border-[#FF6B4A] text-[#FF6B4A]' : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
-                }">${q}</button>
-              `).join('')}
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="changeSaleQty(-1)" class="w-12 h-12 rounded-2xl bg-white/[0.07] border border-white/10 text-xl font-bold text-white active:scale-90 transition">−</button>
+                <input id="sale-qty-input" type="number" min="1" value="${saleForm.qty}" oninput="setSaleQty(Number(this.value)||1)" class="flex-1 h-12 text-center rounded-2xl bg-black/35 border border-white/10 text-xl font-extrabold text-white tnum focus:outline-none focus:border-[#FF6B4A]" />
+                <button type="button" onclick="changeSaleQty(1)" class="w-12 h-12 rounded-2xl bg-white/[0.07] border border-white/10 text-xl font-bold text-white active:scale-90 transition">+</button>
+              </div>
+
+              <div class="grid grid-cols-6 gap-1.5">
+                ${[1, 3, 5, 10, 15, 20].map(q => `
+                  <button type="button" onclick="setSaleQty(${q})" class="sale-qty-chip py-2 rounded-xl text-xs font-bold border tnum transition ${
+                    saleForm.qty === q
+                      ? (isPrem ? 'bg-[#F59E0B]/20 border-[#F59E0B] text-[#FBBF24]' : 'bg-[#FF6B4A]/20 border-[#FF6B4A] text-[#FF6B4A]')
+                      : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                  }">${q}</button>
+                `).join('')}
+              </div>
             </div>
-          </div>
+          `}
 
           <!-- Тумблер скидки первого заказа -->
           <div class="p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-between gap-3">
             <div>
-              <p class="text-xs font-bold text-white">Скидка новичка (3 за ${appData.settings.promo3Price} ₽)</p>
+              <p class="text-xs font-bold text-white">Скидка новичка ${isMix ? '(от 3 шт по линейке)' : `(3 за ${calc.meta.promo3Price} ₽)`}</p>
               <p id="sale-promo-sub" class="text-[11px] text-slate-400 mt-0.5">
-                ${saleForm.qty < 3 ? 'Действует при заказе от 3 штук' : (saleForm.applyPromo ? `Применена к первым 3 шт (скидка ${savings} ₽)` : 'Отключена — по базовой цене')}
+                ${!calc.promoEligible ? 'Действует при заказе от 3 штук' : (saleForm.applyPromo ? `Применена (скидка ${calc.savings} ₽)` : 'Отключена — по базовой цене')}
               </p>
             </div>
-            <button type="button" id="sale-promo-toggle" onclick="toggleSalePromo()" class="w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${saleForm.applyPromo ? 'bg-[#FF6B4A]' : 'bg-white/15'}">
+            <button type="button" id="sale-promo-toggle" onclick="toggleSalePromo()" class="w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${saleForm.applyPromo ? (isPrem ? 'bg-[#F59E0B]' : 'bg-[#FF6B4A]') : 'bg-white/15'}">
               <div class="w-5 h-5 rounded-full bg-white shadow transition-transform ${saleForm.applyPromo ? 'translate-x-5' : 'translate-x-0'}"></div>
             </button>
           </div>
 
-          <!-- Итоговая сумма (можно редактировать вручную) -->
+          <!-- Итоговая сумма и дата -->
           <div class="grid grid-cols-2 gap-2.5">
             <div class="space-y-1">
               <label class="text-[11px] font-semibold text-slate-400">Сумма к оплате (₽)</label>
-              <input id="sale-price-input" type="number" min="0" value="${finalPrice}" oninput="onSalePriceManual(this.value)" class="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-base font-extrabold text-white tnum focus:outline-none focus:border-[#FF6B4A]" />
+              <input id="sale-price-input" type="number" min="0" value="${calc.finalPrice}" oninput="onSalePriceManual(this.value)" class="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-base font-extrabold text-white tnum focus:outline-none focus:border-[#FF6B4A]" />
             </div>
             <div class="space-y-1">
               <label class="text-[11px] font-semibold text-slate-400">Дата продажи</label>
@@ -2074,24 +2374,44 @@
           <!-- Превью распределения и остатка -->
           <div id="sale-preview-box" class="p-3.5 rounded-2xl bg-black/30 border border-white/[0.06] grid grid-cols-3 gap-2 text-center tnum">
             <div>
-              <p class="text-[10px] text-slate-400">В карман (${pocketPct}%)</p>
-              <p class="text-xs font-bold text-[#22C55E] mt-0.5">+${formatRub(pocketShare)}</p>
+              <p class="text-[10px] text-slate-400">В карман ${isMix ? '' : `(${calc.meta.pocketPercent}%)`}</p>
+              <p class="text-xs font-bold text-[#22C55E] mt-0.5">+${formatRub(calc.pocketShare)}</p>
             </div>
             <div>
-              <p class="text-[10px] text-slate-400">В фонд (${100 - pocketPct}%)</p>
-              <p class="text-xs font-bold text-slate-200 mt-0.5">+${formatRub(fundShare)}</p>
+              <p class="text-[10px] text-slate-400">В фонд ${isMix ? '' : `(${100 - calc.meta.pocketPercent}%)`}</p>
+              <p class="text-xs font-bold text-slate-200 mt-0.5">+${formatRub(calc.fundShare)}</p>
             </div>
             <div>
               <p class="text-[10px] text-slate-400">В морозилке</p>
-              <p class="text-xs font-bold mt-0.5 ${stockAfter < 0 ? 'text-rose-400' : 'text-[#38BDF8]'}">${stockAfter} шт</p>
+              ${isMix ? `
+                <p class="text-[11px] font-bold mt-0.5">
+                  <span class="${stdStockAfter < 0 ? 'text-rose-400' : 'text-[#38BDF8]'}">С:${stdStockAfter}</span>
+                  <span class="text-slate-600">·</span>
+                  <span class="${premStockAfter < 0 ? 'text-rose-400' : 'text-[#FBBF24]'}">П:${premStockAfter}</span>
+                </p>
+              ` : `
+                <p class="text-xs font-bold mt-0.5 ${(isPrem ? premStockAfter : stdStockAfter) < 0 ? 'text-rose-400' : 'text-[#38BDF8]'}">${isPrem ? premStockAfter : stdStockAfter} шт</p>
+              `}
             </div>
           </div>
 
-          <button id="sale-submit-btn" onclick="submitSale()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-[#FF6B4A] to-[#F43F5E] text-white font-extrabold text-sm shadow-xl shadow-[#FF6B4A]/25 active:scale-[0.98] transition tnum">
-            Записать продажу • ${formatRub(finalPrice)}
+          <button id="sale-submit-btn" onclick="submitSale()" class="w-full py-4 rounded-2xl font-extrabold text-sm shadow-xl active:scale-[0.98] transition tnum ${
+            isPrem
+              ? 'bg-gradient-to-r from-[#F59E0B] to-[#D97706] text-slate-950 shadow-[#F59E0B]/25'
+              : 'bg-gradient-to-r from-[#FF6B4A] to-[#F43F5E] text-white shadow-[#FF6B4A]/25'
+          }">
+            Записать продажу • ${formatRub(calc.finalPrice)}
           </button>
         </div>
       `);
+    }
+
+    function setMixQty(line, val) {
+      const q = Math.max(0, Math.min(500, Math.round(val)));
+      if (line === 'standard') saleForm.mixStdQty = q;
+      else saleForm.mixPremQty = q;
+      saleForm.manualPrice = null;
+      renderSaleModal();
     }
 
     function selectSaleClient(clientId) {
@@ -2145,15 +2465,12 @@
     function updateSaleModalDynamicFields() {
       const pastOrders = saleForm.clientId ? getClientSales(saleForm.clientId).length : 0;
       const isNewClient = pastOrders === 0;
-      const autoPrice = calculateSalePrice(saleForm.qty, saleForm.applyPromo);
-      const finalPrice = saleForm.manualPrice !== null ? saleForm.manualPrice : autoPrice;
-      const pocketPct = appData.settings.pocketPercent;
-      const pocketShare = Math.round(finalPrice * (pocketPct / 100));
-      const fundShare = finalPrice - pocketShare;
-      const stockAfter = appData.inventory.freezerStock - saleForm.qty;
-      const savings = (saleForm.applyPromo && saleForm.qty >= 3)
-        ? (appData.settings.unitPrice * 3 - appData.settings.promo3Price)
-        : 0;
+      const calc = computeSaleFormTotals();
+      const isPrem = saleForm.mode === 'premium';
+      const isMix = saleForm.mode === 'mix';
+
+      const stdStockAfter = (appData.inventory.freezerStock || 0) - (isMix ? calc.sq : (isPrem ? 0 : calc.q));
+      const premStockAfter = (appData.inventory.premiumFreezerStock || 0) - (isMix ? calc.pq : (isPrem ? calc.q : 0));
 
       const badge = document.getElementById('sale-client-badge');
       if (badge) {
@@ -2163,48 +2480,62 @@
 
       const toggle = document.getElementById('sale-promo-toggle');
       if (toggle) {
-        toggle.className = `w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${saleForm.applyPromo ? 'bg-[#FF6B4A]' : 'bg-white/15'}`;
+        toggle.className = `w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${saleForm.applyPromo ? (isPrem ? 'bg-[#F59E0B]' : 'bg-[#FF6B4A]') : 'bg-white/15'}`;
         toggle.firstElementChild.className = `w-5 h-5 rounded-full bg-white shadow transition-transform ${saleForm.applyPromo ? 'translate-x-5' : 'translate-x-0'}`;
       }
 
       const promoSub = document.getElementById('sale-promo-sub');
       if (promoSub) {
-        promoSub.textContent = saleForm.qty < 3
+        promoSub.textContent = !calc.promoEligible
           ? 'Действует при заказе от 3 штук'
-          : (saleForm.applyPromo ? `Применена к первым 3 шт (скидка ${savings} ₽)` : 'Отключена — по базовой цене');
+          : (saleForm.applyPromo ? `Применена (скидка ${calc.savings} ₽)` : 'Отключена — по базовой цене');
       }
 
       const priceInput = document.getElementById('sale-price-input');
       if (priceInput && saleForm.manualPrice === null) {
-        priceInput.value = finalPrice;
+        priceInput.value = calc.finalPrice;
       }
 
       const preview = document.getElementById('sale-preview-box');
       if (preview) {
         preview.innerHTML = `
           <div>
-            <p class="text-[10px] text-slate-400">В карман (${pocketPct}%)</p>
-            <p class="text-xs font-bold text-[#22C55E] mt-0.5">+${formatRub(pocketShare)}</p>
+            <p class="text-[10px] text-slate-400">В карман ${isMix ? '' : `(${calc.meta.pocketPercent}%)`}</p>
+            <p class="text-xs font-bold text-[#22C55E] mt-0.5">+${formatRub(calc.pocketShare)}</p>
           </div>
           <div>
-            <p class="text-[10px] text-slate-400">В фонд (${100 - pocketPct}%)</p>
-            <p class="text-xs font-bold text-slate-200 mt-0.5">+${formatRub(fundShare)}</p>
+            <p class="text-[10px] text-slate-400">В фонд ${isMix ? '' : `(${100 - calc.meta.pocketPercent}%)`}</p>
+            <p class="text-xs font-bold text-slate-200 mt-0.5">+${formatRub(calc.fundShare)}</p>
           </div>
           <div>
             <p class="text-[10px] text-slate-400">В морозилке</p>
-            <p class="text-xs font-bold mt-0.5 ${stockAfter < 0 ? 'text-rose-400' : 'text-[#38BDF8]'}">${stockAfter} шт</p>
+            ${isMix ? `
+              <p class="text-[11px] font-bold mt-0.5">
+                <span class="${stdStockAfter < 0 ? 'text-rose-400' : 'text-[#38BDF8]'}">С:${stdStockAfter}</span>
+                <span class="text-slate-600">·</span>
+                <span class="${premStockAfter < 0 ? 'text-rose-400' : 'text-[#FBBF24]'}">П:${premStockAfter}</span>
+              </p>
+            ` : `
+              <p class="text-xs font-bold mt-0.5 ${(isPrem ? premStockAfter : stdStockAfter) < 0 ? 'text-rose-400' : 'text-[#38BDF8]'}">${isPrem ? premStockAfter : stdStockAfter} шт</p>
+            `}
           </div>
         `;
       }
 
       const btn = document.getElementById('sale-submit-btn');
-      if (btn) btn.textContent = `Записать продажу • ${formatRub(finalPrice)}`;
+      if (btn) btn.textContent = `Записать продажу • ${formatRub(calc.finalPrice)}`;
     }
 
     function submitSale() {
       const name = saleForm.newClientName.trim();
       if (!name) {
         showToast('Укажите имя клиента', 'warning');
+        return;
+      }
+
+      const calc = computeSaleFormTotals();
+      if (calc.isMix && calc.sq === 0 && calc.pq === 0) {
+        showToast('Укажите количество хотя бы для одной линейки', 'warning');
         return;
       }
 
@@ -2225,43 +2556,80 @@
         }
       }
 
-      const qty = Math.max(1, Number(saleForm.qty) || 1);
-      const autoPrice = calculateSalePrice(qty, saleForm.applyPromo);
-      const totalPrice = saleForm.manualPrice !== null ? saleForm.manualPrice : autoPrice;
-      const pocketPct = appData.settings.pocketPercent;
-      const pocketShare = Math.round(totalPrice * (pocketPct / 100));
-      const fundShare = totalPrice - pocketShare;
+      const dateVal = saleForm.date || todayStr();
 
-      appData.sales.push({
-        id: genId('s'),
-        date: saleForm.date || todayStr(),
-        clientId,
-        qty,
-        isPromoApplied: Boolean(saleForm.applyPromo && qty >= 3),
-        totalPrice,
-        pocketShare,
-        fundShare,
-        note: ''
-      });
+      if (calc.isMix) {
+        const stdMeta = getLineMeta('standard');
+        const premMeta = getLineMeta('premium');
+        if (calc.sq > 0) {
+          const pShare = Math.round(calc.stdPrice * (stdMeta.pocketPercent / 100));
+          appData.sales.push({
+            id: genId('s'),
+            line: 'standard',
+            date: dateVal,
+            clientId,
+            qty: calc.sq,
+            isPromoApplied: Boolean(saleForm.applyPromo && calc.sq >= 3),
+            totalPrice: calc.stdPrice,
+            pocketShare: pShare,
+            fundShare: calc.stdPrice - pShare,
+            note: 'Микс-заказ'
+          });
+          appData.inventory.freezerStock -= calc.sq;
+        }
+        if (calc.pq > 0) {
+          const pShare = Math.round(calc.premPrice * (premMeta.pocketPercent / 100));
+          appData.sales.push({
+            id: genId('s'),
+            line: 'premium',
+            date: dateVal,
+            clientId,
+            qty: calc.pq,
+            isPromoApplied: Boolean(saleForm.applyPromo && calc.pq >= 3),
+            totalPrice: calc.premPrice,
+            pocketShare: pShare,
+            fundShare: calc.premPrice - pShare,
+            note: 'Микс-заказ'
+          });
+          appData.inventory.premiumFreezerStock -= calc.pq;
+        }
+      } else {
+        const line = saleForm.mode === 'premium' ? 'premium' : 'standard';
+        appData.sales.push({
+          id: genId('s'),
+          line,
+          date: dateVal,
+          clientId,
+          qty: calc.q,
+          isPromoApplied: Boolean(saleForm.applyPromo && calc.q >= 3),
+          totalPrice: calc.finalPrice,
+          pocketShare: calc.pocketShare,
+          fundShare: calc.fundShare,
+          note: ''
+        });
+        if (line === 'premium') appData.inventory.premiumFreezerStock -= calc.q;
+        else appData.inventory.freezerStock -= calc.q;
+      }
 
-      appData.inventory.freezerStock -= qty;
       saveData();
       closeModal();
       renderAll();
-      showToast(`Продажа на ${formatRub(totalPrice)} записана! В карман +${formatRub(pocketShare)}`, 'success');
+      showToast(`Продажа на ${formatRub(calc.finalPrice)} записана! В карман +${formatRub(calc.pocketShare)}`, 'success');
     }
 
     function confirmDeleteSale(saleId) {
       const s = appData.sales.find(x => x.id === saleId);
       if (!s) return;
+      const isPrem = s.line === 'premium';
       openConfirmModal({
         title: 'Удалить продажу?',
-        message: `Сумма ${formatRub(s.totalPrice)} будет убрана из статистики, а ${s.qty} шт вернутся обратно в морозилку.`,
+        message: `Сумма ${formatRub(s.totalPrice)} будет убрана из статистики, а ${s.qty} шт (${isPrem ? 'Премиум' : 'Стандарт'}) вернутся обратно в морозилку.`,
         confirmText: 'Удалить',
         danger: true,
         onConfirm: () => {
           appData.sales = appData.sales.filter(x => x.id !== saleId);
-          appData.inventory.freezerStock += s.qty;
+          if (isPrem) appData.inventory.premiumFreezerStock += s.qty;
+          else appData.inventory.freezerStock += s.qty;
           saveData();
           renderAll();
           showToast('Продажа удалена, остаток восстановлен', 'info');
@@ -2275,6 +2643,7 @@
 
     const purchaseForm = {
       tab: 'meat', // 'meat' | 'containers'
+      line: 'standard', // 'standard' | 'premium'
       meatCost: '',
       qtyProduced: '',
       weightKg: '',
@@ -2284,8 +2653,9 @@
       note: ''
     };
 
-    function openPurchaseModal(initialTab = 'meat') {
+    function openPurchaseModal(initialTab = 'meat', initialLine = 'standard') {
       purchaseForm.tab = initialTab;
+      purchaseForm.line = initialLine;
       purchaseForm.meatCost = '';
       purchaseForm.qtyProduced = '';
       purchaseForm.weightKg = '';
@@ -2298,6 +2668,7 @@
 
     function renderPurchaseModal() {
       const isMeat = purchaseForm.tab === 'meat';
+      const isPrem = purchaseForm.line === 'premium';
       const tStr = todayStr();
       const yStr = daysAgoStr(1);
 
@@ -2316,14 +2687,20 @@
 
           ${isMeat ? `
             <div class="space-y-3">
+              <!-- Выбор линейки партии -->
+              <div class="grid grid-cols-2 p-1 rounded-xl bg-black/35 border border-white/[0.06] text-xs font-bold gap-1">
+                <button type="button" onclick="purchaseForm.line='standard'; renderPurchaseModal()" class="py-2 rounded-lg transition ${!isPrem ? 'bg-[#FF6B4A] text-white' : 'text-slate-400'}">🥩 Стандарт (300 г)</button>
+                <button type="button" onclick="purchaseForm.line='premium'; renderPurchaseModal()" class="py-2 rounded-lg transition ${isPrem ? 'bg-[#F59E0B] text-slate-950' : 'text-slate-400'}">👑 Премиум (240 г)</button>
+              </div>
+
               <div class="grid grid-cols-2 gap-2.5">
                 <div class="space-y-1">
                   <label class="text-[11px] font-semibold text-slate-400">Потратил на мясо (₽)</label>
-                  <input id="p-meat-cost" type="number" min="0" value="${purchaseForm.meatCost}" oninput="purchaseForm.meatCost=this.value; updatePurchaseUnitPreview()" placeholder="5000" class="w-full px-3.5 py-3 rounded-2xl bg-black/35 border border-white/10 text-base font-bold text-white tnum focus:outline-none focus:border-[#22C55E]" />
+                  <input id="p-meat-cost" type="number" min="0" value="${purchaseForm.meatCost}" oninput="purchaseForm.meatCost=this.value; updatePurchaseUnitPreview()" placeholder="${isPrem ? '10471' : '5000'}" class="w-full px-3.5 py-3 rounded-2xl bg-black/35 border border-white/10 text-base font-bold text-white tnum focus:outline-none focus:border-[#22C55E]" />
                 </div>
                 <div class="space-y-1">
                   <label class="text-[11px] font-semibold text-slate-400">Получилось банок (шт)</label>
-                  <input id="p-qty" type="number" min="1" value="${purchaseForm.qtyProduced}" oninput="purchaseForm.qtyProduced=this.value; updatePurchaseUnitPreview()" placeholder="38" class="w-full px-3.5 py-3 rounded-2xl bg-black/35 border border-white/10 text-base font-bold text-white tnum focus:outline-none focus:border-[#22C55E]" />
+                  <input id="p-qty" type="number" min="1" value="${purchaseForm.qtyProduced}" oninput="purchaseForm.qtyProduced=this.value; updatePurchaseUnitPreview()" placeholder="${isPrem ? '81' : '38'}" class="w-full px-3.5 py-3 rounded-2xl bg-black/35 border border-white/10 text-base font-bold text-white tnum focus:outline-none focus:border-[#22C55E]" />
                 </div>
               </div>
 
@@ -2335,7 +2712,7 @@
               <div class="grid grid-cols-2 gap-2.5">
                 <div class="space-y-1">
                   <label class="text-[11px] font-semibold text-slate-400">Вес мяса, кг (опц.)</label>
-                  <input id="p-weight" type="number" step="0.1" min="0" value="${purchaseForm.weightKg}" oninput="purchaseForm.weightKg=this.value" placeholder="авто: шт × 0.3" class="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm text-white tnum focus:outline-none focus:border-[#22C55E]" />
+                  <input id="p-weight" type="number" step="0.1" min="0" value="${purchaseForm.weightKg}" oninput="purchaseForm.weightKg=this.value" placeholder="авто: шт × ${isPrem ? '0.24' : '0.3'}" class="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm text-white tnum focus:outline-none focus:border-[#22C55E]" />
                 </div>
                 <div class="space-y-1">
                   <label class="text-[11px] font-semibold text-slate-400">На контейнеры (₽, опц.)</label>
@@ -2365,7 +2742,7 @@
 
           <!-- Комментарий и дата -->
           <div class="space-y-2.5">
-            <input type="text" value="${escapeHtml(purchaseForm.note)}" oninput="purchaseForm.note=this.value" placeholder="${isMeat ? 'Комментарий (напр. рынок, акции...)' : 'Комментарий (напр. контейнеры 300 мл WB)'}" class="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-white/30" />
+            <input type="text" value="${escapeHtml(purchaseForm.note)}" oninput="purchaseForm.note=this.value" placeholder="${isMeat ? 'Комментарий (напр. рынок, акции...)' : 'Комментарий (напр. контейнеры WB)'}" class="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-white/30" />
 
             <div class="flex items-center gap-1.5">
               <button type="button" onclick="purchaseForm.date='${tStr}'; renderPurchaseModal()" class="flex-1 py-2.5 rounded-xl text-xs font-bold border ${purchaseForm.date === tStr ? 'bg-white/15 border-white/25 text-white' : 'bg-white/[0.04] border-white/[0.07] text-slate-400'}">Сегодня</button>
@@ -2374,8 +2751,8 @@
             </div>
           </div>
 
-          <button onclick="submitPurchase()" class="w-full py-4 rounded-2xl font-extrabold text-sm active:scale-[0.98] transition ${isMeat ? 'bg-[#22C55E] text-slate-950 shadow-xl shadow-[#22C55E]/20' : 'bg-[#38BDF8] text-slate-950 shadow-xl shadow-[#38BDF8]/20'}">
-            ${isMeat ? 'Добавить партию в морозилку' : 'Записать расход'}
+          <button onclick="submitPurchase()" class="w-full py-4 rounded-2xl font-extrabold text-sm active:scale-[0.98] transition ${isMeat ? (isPrem ? 'bg-[#F59E0B] text-slate-950 shadow-xl shadow-[#F59E0B]/20' : 'bg-[#22C55E] text-slate-950 shadow-xl shadow-[#22C55E]/20') : 'bg-[#38BDF8] text-slate-950 shadow-xl shadow-[#38BDF8]/20'}">
+            ${isMeat ? `Добавить ${isPrem ? '👑 Премиум' : 'Стандарт'} в морозилку` : 'Записать расход'}
           </button>
         </div>
       `);
@@ -2385,26 +2762,29 @@
     function updatePurchaseUnitPreview() {
       const box = document.getElementById('p-unit-preview');
       const wInput = document.getElementById('p-weight');
+      const isPrem = purchaseForm.line === 'premium';
+      const weightPerUnit = isPrem ? 0.24 : 0.3;
+      const retailPrice = isPrem ? appData.settings.premiumUnitPrice : appData.settings.unitPrice;
       const meatCost = Number(purchaseForm.meatCost) || 0;
       const qty = Number(purchaseForm.qtyProduced) || 0;
 
       if (wInput && qty > 0) {
-        wInput.placeholder = `~${(qty * 0.3).toFixed(1)} кг`;
+        wInput.placeholder = `~${(qty * weightPerUnit).toFixed(1)} кг`;
       }
 
       if (!box) return;
       if (meatCost > 0 && qty > 0) {
-        const unitCost = Math.round(meatCost / qty);
-        const margin = appData.settings.unitPrice - unitCost;
-        const marginPct = Math.round((margin / appData.settings.unitPrice) * 100);
+        const unitCost = meatCost / qty;
+        const margin = retailPrice - unitCost;
+        const marginPct = Math.round((margin / retailPrice) * 100);
         box.innerHTML = `
           <div>
             <p class="text-[10px] text-slate-400">Себестоимость мяса</p>
-            <p class="text-sm font-extrabold text-white">${unitCost} ₽ / шт</p>
+            <p class="text-sm font-extrabold text-white">${unitCost.toFixed(1).replace(/\.0$/, '')} ₽ / шт</p>
           </div>
           <div class="text-right">
-            <p class="text-[10px] text-slate-400">Маржа с банки (${appData.settings.unitPrice} ₽)</p>
-            <p class="text-sm font-extrabold ${margin >= 0 ? 'text-[#22C55E]' : 'text-rose-400'}">${margin >= 0 ? '+' : ''}${margin} ₽ (${marginPct}%)</p>
+            <p class="text-[10px] text-slate-400">Маржа с банки (${retailPrice} ₽)</p>
+            <p class="text-sm font-extrabold ${margin >= 0 ? 'text-[#22C55E]' : 'text-rose-400'}">${margin >= 0 ? '+' : ''}${Math.round(margin)} ₽ (${marginPct}%)</p>
           </div>
         `;
       } else {
@@ -2414,11 +2794,12 @@
 
     function submitPurchase() {
       if (purchaseForm.tab === 'meat') {
+        const isPrem = purchaseForm.line === 'premium';
         const meatCost = Number(purchaseForm.meatCost) || 0;
         const qtyProduced = Math.round(Number(purchaseForm.qtyProduced) || 0);
         const containersCost = Number(purchaseForm.containersCost) || 0;
         const containersBought = Math.round(Number(purchaseForm.containersBought) || 0);
-        const weightKg = Number(purchaseForm.weightKg) || Number((qtyProduced * 0.3).toFixed(1));
+        const weightKg = Number(purchaseForm.weightKg) || Number((qtyProduced * (isPrem ? 0.24 : 0.3)).toFixed(1));
 
         if (meatCost <= 0 || qtyProduced <= 0) {
           showToast('Укажите сумму на мясо и количество получившихся банок', 'warning');
@@ -2428,6 +2809,7 @@
         appData.purchases.push({
           id: genId('p'),
           type: 'meat',
+          line: isPrem ? 'premium' : 'standard',
           date: purchaseForm.date || todayStr(),
           meatCost,
           containersCost,
@@ -2437,13 +2819,14 @@
           note: purchaseForm.note.trim()
         });
 
-        appData.inventory.freezerStock += qtyProduced;
+        if (isPrem) appData.inventory.premiumFreezerStock += qtyProduced;
+        else appData.inventory.freezerStock += qtyProduced;
         appData.inventory.emptyContainers = Math.max(0, appData.inventory.emptyContainers + containersBought - qtyProduced);
 
         saveData();
         closeModal();
         renderAll();
-        showToast(`Партия +${qtyProduced} шт добавлена! Себестоимость ${Math.round(meatCost / qtyProduced)} ₽/шт`, 'success');
+        showToast(`Партия ${isPrem ? '👑 Премиум' : 'Стандарт'} +${qtyProduced} шт добавлена! Себест. ${(meatCost / qtyProduced).toFixed(1)} ₽/шт`, 'success');
       } else {
         const containersCost = Number(purchaseForm.containersCost) || 0;
         const containersBought = Math.round(Number(purchaseForm.containersBought) || 0);
@@ -2478,16 +2861,18 @@
     function confirmDeletePurchase(purchaseId) {
       const p = appData.purchases.find(x => x.id === purchaseId);
       if (!p) return;
+      const isPrem = p.type === 'meat' && p.line === 'premium';
       openConfirmModal({
         title: 'Удалить закупку?',
         message: p.type === 'meat'
-          ? `Из морозилки будет вычтено ${p.qtyProduced} шт, а расход ${formatRub((p.meatCost || 0) + (p.containersCost || 0))} убран из фонда.`
+          ? `Из морозилки (${isPrem ? 'Премиум' : 'Стандарт'}) будет вычтено ${p.qtyProduced} шт, а расход ${formatRub((p.meatCost || 0) + (p.containersCost || 0))} убран из фонда.`
           : `Расход ${formatRub(p.containersCost)} будет удален из истории.`,
         confirmText: 'Удалить',
         danger: true,
         onConfirm: () => {
           if (p.type === 'meat') {
-            appData.inventory.freezerStock = Math.max(0, appData.inventory.freezerStock - (p.qtyProduced || 0));
+            if (isPrem) appData.inventory.premiumFreezerStock = Math.max(0, appData.inventory.premiumFreezerStock - (p.qtyProduced || 0));
+            else appData.inventory.freezerStock = Math.max(0, appData.inventory.freezerStock - (p.qtyProduced || 0));
             appData.inventory.emptyContainers = Math.max(0, appData.inventory.emptyContainers + (p.qtyProduced || 0) - (p.containersBought || 0));
           } else if (p.containersBought > 0) {
             appData.inventory.emptyContainers = Math.max(0, appData.inventory.emptyContainers - p.containersBought);
@@ -2504,20 +2889,33 @@
        МОДАЛКА: МОРОЗИЛКА И БЫСТРОЕ СПИСАНИЕ КОШКЕ
        ========================================================================= */
 
-    function feedOwnCat() {
-      if (appData.inventory.freezerStock <= 0) {
-        showToast('В морозилке уже 0 шт — сначала скорректируйте остаток', 'warning');
+    function feedOwnCat(line = 'standard') {
+      const isPrem = line === 'premium';
+      const currentStock = isPrem ? (appData.inventory.premiumFreezerStock || 0) : (appData.inventory.freezerStock || 0);
+      if (currentStock <= 0) {
+        showToast(`В морозилке (${isPrem ? 'Премиум' : 'Стандарт'}) уже 0 шт`, 'warning');
         return;
       }
-      appData.inventory.freezerStock -= 1;
-      appData.inventory.catConsumed = (appData.inventory.catConsumed || 0) + 1;
+      if (isPrem) {
+        appData.inventory.premiumFreezerStock -= 1;
+        appData.inventory.premiumCatConsumed = (appData.inventory.premiumCatConsumed || 0) + 1;
+      } else {
+        appData.inventory.freezerStock -= 1;
+        appData.inventory.catConsumed = (appData.inventory.catConsumed || 0) + 1;
+      }
       saveData();
       renderAll();
-      showToast(`Списана 1 банка для вашей кошки 🐾 (осталось ${appData.inventory.freezerStock} шт)`, 'info', {
+      const left = isPrem ? appData.inventory.premiumFreezerStock : appData.inventory.freezerStock;
+      showToast(`Списана 1 банка (${isPrem ? '👑 Премиум' : 'Стандарт'}) для кошки 🐾 (осталось ${left} шт)`, 'info', {
         label: 'Отменить',
         onClick: () => {
-          appData.inventory.freezerStock += 1;
-          appData.inventory.catConsumed = Math.max(0, (appData.inventory.catConsumed || 1) - 1);
+          if (isPrem) {
+            appData.inventory.premiumFreezerStock += 1;
+            appData.inventory.premiumCatConsumed = Math.max(0, (appData.inventory.premiumCatConsumed || 1) - 1);
+          } else {
+            appData.inventory.freezerStock += 1;
+            appData.inventory.catConsumed = Math.max(0, (appData.inventory.catConsumed || 1) - 1);
+          }
           saveData();
           renderAll();
           showToast('Списание отменено', 'info');
@@ -2526,31 +2924,39 @@
     }
 
     function openStockModal(isFreshStart = false) {
+      const catTotal = (appData.inventory.catConsumed || 0) + (appData.inventory.premiumCatConsumed || 0);
       openSheetModal(`
         <div class="p-5 space-y-4">
           <div class="flex items-center justify-between">
             <div>
               <h2 class="text-lg font-extrabold text-white">${isFreshStart ? 'Стартовый остаток' : 'Морозилка и тара'}</h2>
-              <p class="text-xs text-slate-400 mt-0.5">${isFreshStart ? 'Введите сколько банок прямо сейчас лежит в морозилке' : 'Установите фактическое количество'}</p>
+              <p class="text-xs text-slate-400 mt-0.5">${isFreshStart ? 'Введите сколько банок сейчас лежит в морозилке' : 'Установите фактическое количество'}</p>
             </div>
             <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-slate-400">✕</button>
           </div>
 
           <div class="space-y-3">
-            <div class="space-y-1.5">
-              <label class="text-xs font-semibold text-[#38BDF8]">Готового корма в морозилке (шт по 300 г)</label>
-              <input id="stock-freezer-input" type="number" min="0" value="${appData.inventory.freezerStock}" class="w-full px-4 py-3.5 rounded-2xl bg-black/40 border border-[#38BDF8]/30 text-2xl font-extrabold text-white tnum text-center focus:outline-none focus:border-[#38BDF8]" />
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="space-y-1.5">
+                <label class="text-xs font-semibold text-[#38BDF8]">🥩 Стандарт (300 г)</label>
+                <input id="stock-freezer-input" type="number" min="0" value="${appData.inventory.freezerStock || 0}" class="w-full px-3 py-3.5 rounded-2xl bg-black/40 border border-[#38BDF8]/30 text-2xl font-extrabold text-white tnum text-center focus:outline-none focus:border-[#38BDF8]" />
+              </div>
+
+              <div class="space-y-1.5">
+                <label class="text-xs font-semibold text-[#FBBF24]">👑 Премиум (240 г)</label>
+                <input id="stock-prem-freezer-input" type="number" min="0" value="${appData.inventory.premiumFreezerStock || 0}" class="w-full px-3 py-3.5 rounded-2xl bg-black/40 border border-[#F59E0B]/30 text-2xl font-extrabold text-[#FBBF24] tnum text-center focus:outline-none focus:border-[#F59E0B]" />
+              </div>
             </div>
 
             <div class="space-y-1.5">
               <label class="text-xs font-semibold text-slate-400">Пустых контейнеров в запасе (шт, опц.)</label>
-              <input id="stock-empty-input" type="number" min="0" value="${appData.inventory.emptyContainers}" class="w-full px-4 py-3 rounded-2xl bg-black/35 border border-white/10 text-base font-bold text-white tnum text-center focus:outline-none focus:border-white/30" />
+              <input id="stock-empty-input" type="number" min="0" value="${appData.inventory.emptyContainers || 0}" class="w-full px-4 py-3 rounded-2xl bg-black/35 border border-white/10 text-base font-bold text-white tnum text-center focus:outline-none focus:border-white/30" />
             </div>
 
             ${!isFreshStart ? `
               <div class="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-between text-xs">
                 <span class="text-slate-400">Всего съела ваша кошка:</span>
-                <span class="font-bold text-slate-200 tnum">${appData.inventory.catConsumed || 0} шт 🐾</span>
+                <span class="font-bold text-slate-200 tnum">${catTotal} шт (С:${appData.inventory.catConsumed || 0} • П:${appData.inventory.premiumCatConsumed || 0}) 🐾</span>
               </div>
             ` : ''}
           </div>
@@ -2568,13 +2974,15 @@
 
     function saveStockAdjust() {
       const fVal = Math.max(0, Math.round(Number(document.getElementById('stock-freezer-input').value) || 0));
+      const pVal = Math.max(0, Math.round(Number(document.getElementById('stock-prem-freezer-input').value) || 0));
       const eVal = Math.max(0, Math.round(Number(document.getElementById('stock-empty-input').value) || 0));
       appData.inventory.freezerStock = fVal;
+      appData.inventory.premiumFreezerStock = pVal;
       appData.inventory.emptyContainers = eVal;
       saveData();
       closeModal();
       renderAll();
-      showToast(`В морозилке теперь ${fVal} шт (${(fVal * 0.3).toFixed(1)} кг)`, 'success');
+      showToast(`В морозилке: Стандарт ${fVal} шт, 👑 Премиум ${pVal} шт`, 'success');
     }
 
     /* =========================================================================
@@ -2714,29 +3122,52 @@
             <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-slate-400">✕</button>
           </div>
 
-          <!-- Цены и распределение -->
+          <!-- Стандарт -->
           <div class="space-y-3">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Цены и распределение</h3>
-            <div class="grid grid-cols-2 gap-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-[#FF6B4A]">🥩 Стандарт (300 г)</h3>
+            <div class="grid grid-cols-3 gap-2">
               <div class="space-y-1">
-                <label class="text-[11px] text-slate-400">Цена 1 банки (₽)</label>
-                <input id="set-unit-price" type="number" min="1" value="${s.unitPrice}" class="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm font-bold text-white tnum" />
+                <label class="text-[10px] text-slate-400">Цена 1 шт (₽)</label>
+                <input id="set-unit-price" type="number" min="1" value="${s.unitPrice}" class="w-full px-3 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm font-bold text-white tnum" />
               </div>
               <div class="space-y-1">
-                <label class="text-[11px] text-slate-400">Акция 3 шт (₽)</label>
-                <input id="set-promo-price" type="number" min="1" value="${s.promo3Price}" class="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm font-bold text-white tnum" />
+                <label class="text-[10px] text-slate-400">Акция 3 шт (₽)</label>
+                <input id="set-promo-price" type="number" min="1" value="${s.promo3Price}" class="w-full px-3 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm font-bold text-white tnum" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-[10px] text-slate-400">В карман (%)</label>
+                <input id="set-pocket-pct" type="number" min="0" max="100" value="${s.pocketPercent}" class="w-full px-3 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm font-bold text-white tnum" />
               </div>
             </div>
+          </div>
 
-            <div class="grid grid-cols-2 gap-2.5">
+          <!-- Премиум -->
+          <div class="space-y-2.5 pt-2 border-t border-white/[0.06]">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#FBBF24]">👑 Премиум (240 г)</h3>
+              <span class="text-[10px] text-slate-400">${100 - s.premiumPocketPercent}% в фонд закупки</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
               <div class="space-y-1">
-                <label class="text-[11px] text-slate-400">Доля «В карман» (%)</label>
-                <input id="set-pocket-pct" type="number" min="0" max="100" value="${s.pocketPercent}" class="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm font-bold text-white tnum" />
+                <label class="text-[10px] text-slate-400">Цена 1 шт (₽)</label>
+                <input id="set-prem-unit-price" type="number" min="1" value="${s.premiumUnitPrice}" class="w-full px-3 py-2.5 rounded-2xl bg-black/35 border border-[#F59E0B]/25 text-sm font-bold text-[#FBBF24] tnum" />
               </div>
               <div class="space-y-1">
-                <label class="text-[11px] text-slate-400">Стартовый фонд (₽)</label>
-                <input id="set-start-fund" type="number" value="${s.startingFund}" class="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm font-bold text-white tnum" />
+                <label class="text-[10px] text-slate-400">Акция 3 шт (₽)</label>
+                <input id="set-prem-promo-price" type="number" min="1" value="${s.premiumPromo3Price}" class="w-full px-3 py-2.5 rounded-2xl bg-black/35 border border-[#F59E0B]/25 text-sm font-bold text-[#FBBF24] tnum" />
               </div>
+              <div class="space-y-1">
+                <label class="text-[10px] text-slate-400">В карман (%)</label>
+                <input id="set-prem-pocket-pct" type="number" min="0" max="100" value="${s.premiumPocketPercent}" class="w-full px-3 py-2.5 rounded-2xl bg-black/35 border border-[#F59E0B]/25 text-sm font-bold text-[#FBBF24] tnum" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Стартовый фонд и кнопка сохранения -->
+          <div class="space-y-3 pt-2 border-t border-white/[0.06]">
+            <div class="space-y-1">
+              <label class="text-[11px] text-slate-400">Стартовый фонд закупки (₽)</label>
+              <input id="set-start-fund" type="number" value="${s.startingFund}" class="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/10 text-sm font-bold text-white tnum" />
             </div>
 
             <button onclick="saveSettingsForm()" class="w-full py-3 rounded-2xl bg-[#FF6B4A] text-white font-bold text-xs active:scale-95 transition">
@@ -2788,11 +3219,19 @@
       const unitPrice = Math.max(1, Math.round(Number(document.getElementById('set-unit-price').value) || 210));
       const promo3Price = Math.max(1, Math.round(Number(document.getElementById('set-promo-price').value) || 550));
       const pocketPercent = Math.max(0, Math.min(100, Math.round(Number(document.getElementById('set-pocket-pct').value) ?? 50)));
+
+      const premiumUnitPrice = Math.max(1, Math.round(Number(document.getElementById('set-prem-unit-price').value) || 230));
+      const premiumPromo3Price = Math.max(1, Math.round(Number(document.getElementById('set-prem-promo-price').value) || 600));
+      const premiumPocketPercent = Math.max(0, Math.min(100, Math.round(Number(document.getElementById('set-prem-pocket-pct').value) ?? 35)));
+
       const startingFund = Math.round(Number(document.getElementById('set-start-fund').value) || 0);
 
       appData.settings.unitPrice = unitPrice;
       appData.settings.promo3Price = promo3Price;
       appData.settings.pocketPercent = pocketPercent;
+      appData.settings.premiumUnitPrice = premiumUnitPrice;
+      appData.settings.premiumPromo3Price = premiumPromo3Price;
+      appData.settings.premiumPocketPercent = premiumPocketPercent;
       appData.settings.startingFund = startingFund;
 
       saveData();
@@ -2836,6 +3275,7 @@
             throw new Error('Неверный формат файла');
           }
           appData = parsed;
+          migrateData(appData);
           saveData();
           closeModal();
           renderAll();
