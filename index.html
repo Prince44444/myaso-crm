@@ -308,6 +308,7 @@
       calcValue: 40,
       calcChecked: {}, // отмеченные при покупке позиции
       catCalc: { weight: 4.5, mult: 0.035, line: 'premium', name: '' },
+      splitCalc: { line: 'standard', qty: 3, promo: true, customUnitCost: '' },
       reportPeriod: 'month', // 'week' | 'month' | 'all'
       charts: { finance: null, unit: null, weekday: null }
     };
@@ -540,6 +541,8 @@
           premiumPromo3Price: 600,
           premiumPocketPercent: 35,
           premWeightG: 240,
+          splitMode: 'smart', // 'smart' (сначала себест. в Сбер) | 'percent' (фикс % от выручки)
+          profitToPocketPct: 80, // % от ЧИСТОЙ прибыли в карман (остальное — подушка в Сбер)
           startingFund: 0,
           defaultDailyRate: 1,
           freezeDaysStd: 5,
@@ -618,6 +621,7 @@
           unitPrice: 210, promo3Price: 550, pocketPercent: 50, stdWeightG: 300,
           premiumUnitPrice: 230, premiumPromo3Price: 600, premiumPocketPercent: 35, premWeightG: 240,
           startingFund: 12000, defaultDailyRate: 1,
+          splitMode: 'smart', profitToPocketPct: 80,
           freezeDaysStd: 5, freezeDaysPrem: 5,
           pickupAddress: 'г. Москва, ул. Витебская, 3к1 (м. Сетунь)',
           ingredientPrices: {}
@@ -696,6 +700,207 @@
       if (q === 0) return 0;
       if (applyPromo && q >= 3) return promo3Price + (q - 3) * unitPrice;
       return q * unitPrice;
+    }
+
+    /**
+     * Единый умный расчёт дележа денег: Сбер (фонд закупки) vs Карман.
+     * - Режим 'smart' (рекомендуется): сначала 100% себестоимости (мясо + тара) в Сбер,
+     *   затем чистая прибыль делится: profitToPocketPct% себе, остальное — подушка в Сбер.
+     * - Режим 'percent' (старый): фиксированный % от выручки.
+     */
+    function computeOrderSplit(line, qty, totalPrice, customUnitCost = null, preMetrics = null) {
+      const meta = getLineMeta(line);
+      const s = appData.settings;
+      const mode = s.splitMode || 'smart';
+      const m = preMetrics || computeMetrics('all');
+      const baseUnitCost = line === 'premium' ? m.premUnitCost : m.stdUnitCost;
+      const unitCost = (customUnitCost !== null && customUnitCost > 0) ? Number(customUnitCost) : baseUnitCost;
+      const q = Math.max(0, Number(qty) || 0);
+      const costTotal = Math.round(q * unitCost);
+      const profit = totalPrice - costTotal;
+
+      if (mode === 'percent') {
+        const pocket = Math.round(totalPrice * (meta.pocketPercent / 100));
+        const sber = totalPrice - pocket;
+        const reserve = Math.max(0, sber - costTotal);
+        const shortfall = Math.max(0, costTotal - sber);
+        return { mode, unitCost, costTotal, profit, pocket, sber, reserve, shortfall, pctUsed: meta.pocketPercent };
+      }
+
+      // Умный режим: сначала себестоимость в Сбер, потом прибыль!
+      const pct = Math.max(0, Math.min(100, Number(s.profitToPocketPct ?? 80)));
+      if (profit <= 0) {
+        return { mode, unitCost, costTotal, profit, pocket: 0, sber: totalPrice, reserve: 0, shortfall: Math.abs(profit), pctUsed: pct };
+      }
+      const pocket = Math.round(profit * (pct / 100));
+      const reserve = profit - pocket;
+      const sber = costTotal + reserve; // всегда равно totalPrice - pocket
+      return { mode, unitCost, costTotal, profit, pocket, sber, reserve, shortfall: 0, pctUsed: pct };
+    }
+
+    function setSplitMode(mode) {
+      appData.settings.splitMode = mode === 'percent' ? 'percent' : 'smart';
+      saveData();
+      renderAll();
+      showToast(mode === 'smart' ? 'Включён умный расчёт: сначала себест. в Сбер' : 'Включён старый режим (% от выручки)', 'info');
+    }
+
+    function setProfitPocketPct(pct) {
+      appData.settings.profitToPocketPct = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+      saveData();
+      updateSplitCalcOnly();
+      const s = document.getElementById('split-pct-label');
+      if (s) s.textContent = `${appData.settings.profitToPocketPct}% прибыли себе`;
+    }
+
+    function buildSplitCalculatorCard(mAll) {
+      const sc = uiState.splitCalc;
+      const mode = appData.settings.splitMode || 'smart';
+      const pct = Number(appData.settings.profitToPocketPct ?? 80);
+      const autoCost = Math.round(sc.line === 'premium' ? mAll.premUnitCost : mAll.stdUnitCost);
+
+      return `
+        <section class="glass-card rounded-[22px] p-4 space-y-3 border-[#22C55E]/20">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-white">💳 Сколько в Сбер, а сколько себе</h2>
+              <p class="text-[11px] text-slate-400">Авторасчёт с учётом закупки мяса и тары</p>
+            </div>
+            <button onclick="setSplitMode('${mode === 'smart' ? 'percent' : 'smart'}')" class="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+              mode === 'smart' ? 'bg-[#22C55E]/15 border-[#22C55E]/35 text-[#22C55E]' : 'bg-[#F59E0B]/15 border-[#F59E0B]/35 text-[#FBBF24]'
+            }">${mode === 'smart' ? 'Умный ✓' : 'Фикс %'}</button>
+          </div>
+
+          <div class="grid grid-cols-2 p-1 rounded-xl bg-black/35 border border-white/[0.06] text-xs font-bold gap-1">
+            <button type="button" onclick="uiState.splitCalc.line='standard'; uiState.splitCalc.customUnitCost=''; renderAll()" class="py-1.5 rounded-lg transition ${sc.line === 'standard' ? 'bg-[#FF6B4A] text-white' : 'text-slate-400'}">🥩 Стандарт (${appData.settings.unitPrice} ₽)</button>
+            <button type="button" onclick="uiState.splitCalc.line='premium'; uiState.splitCalc.customUnitCost=''; renderAll()" class="py-1.5 rounded-lg transition ${sc.line === 'premium' ? 'bg-[#F59E0B] text-slate-950' : 'text-slate-400'}">👑 Премиум (${appData.settings.premiumUnitPrice} ₽)</button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 items-end">
+            <div>
+              <label class="text-[10px] text-slate-400">Банок (шт)</label>
+              <input type="number" min="1" value="${sc.qty}" oninput="uiState.splitCalc.qty=Math.max(1,Number(this.value)||1); updateSplitCalcOnly()" class="w-full mt-0.5 px-2.5 py-2 rounded-xl bg-black/40 border border-white/10 text-sm font-extrabold text-white text-center tnum" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400">Себест. ₽/шт</label>
+              <input type="number" min="1" value="${sc.customUnitCost !== '' ? sc.customUnitCost : autoCost}" oninput="uiState.splitCalc.customUnitCost=this.value; updateSplitCalcOnly()" placeholder="${autoCost}" class="w-full mt-0.5 px-2.5 py-2 rounded-xl bg-black/40 border border-white/10 text-sm font-bold text-[#38BDF8] text-center tnum" />
+            </div>
+            <button type="button" onclick="uiState.splitCalc.promo=!uiState.splitCalc.promo; renderAll()" class="py-2 px-2 rounded-xl text-[11px] font-bold border transition ${sc.promo ? 'bg-[#FF6B4A]/20 border-[#FF6B4A]/40 text-[#FF6B4A]' : 'bg-white/[0.04] border-white/[0.08] text-slate-400'}">${sc.promo ? 'Акция ✓' : 'Без акции'}</button>
+          </div>
+
+          <div class="flex gap-1.5">
+            ${[1, 3, 5, 10, 15].map(q => `
+              <button type="button" onclick="uiState.splitCalc.qty=${q}; renderAll()" class="flex-1 py-1 rounded-lg text-[11px] font-bold border tnum ${sc.qty === q ? 'bg-white/15 border-white/25 text-white' : 'bg-white/[0.03] border-white/[0.06] text-slate-400'}">${q}${q === 3 && sc.promo ? '🔥' : ''}</button>
+            `).join('')}
+          </div>
+
+          ${mode === 'smart' ? `
+            <div class="space-y-1.5 pt-1">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="text-slate-400">Доля чистой прибыли в карман:</span>
+                <span id="split-pct-label" class="font-bold text-[#22C55E] tnum">${pct}% прибыли себе</span>
+              </div>
+              <div class="grid grid-cols-4 gap-1.5">
+                ${[
+                  { v: 50, l: '50%' },
+                  { v: 70, l: '70%' },
+                  { v: 80, l: '80% ⭐' },
+                  { v: 100, l: '100%' }
+                ].map(p => `
+                  <button type="button" onclick="setProfitPocketPct(${p.v}); renderAll()" class="py-1.5 rounded-lg text-[11px] font-bold border ${pct === p.v ? 'bg-[#22C55E]/20 border-[#22C55E]/40 text-[#22C55E]' : 'bg-white/[0.03] border-white/[0.06] text-slate-400'}">${p.l}</button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <div id="split-calc-output">${buildSplitCalcOutputHtml(mAll)}</div>
+        </section>
+      `;
+    }
+
+    function updateSplitCalcOnly() {
+      const el = document.getElementById('split-calc-output');
+      if (el) el.innerHTML = buildSplitCalcOutputHtml(computeMetrics('all'));
+    }
+
+    function buildSplitCalcOutputHtml(mAll) {
+      const sc = uiState.splitCalc;
+      const meta = getLineMeta(sc.line);
+      const qty = Math.max(1, Number(sc.qty) || 1);
+      const total = calculateSalePrice(qty, sc.promo, meta.unitPrice, meta.promo3Price);
+      const customCost = sc.customUnitCost !== '' && Number(sc.customUnitCost) > 0 ? Number(sc.customUnitCost) : null;
+      const sp = computeOrderSplit(sc.line, qty, total, customCost, mAll);
+
+      // Шпаргалка по 1 шт и акции 3 шт для обеих линеек
+      const cheatRows = [
+        { lbl: 'Станд. 1 шт', line: 'standard', q: 1, pr: false },
+        { lbl: 'Станд. 3 акция', line: 'standard', q: 3, pr: true },
+        { lbl: 'Прем. 1 шт', line: 'premium', q: 1, pr: false },
+        { lbl: 'Прем. 3 акция', line: 'premium', q: 3, pr: true }
+      ].map(r => {
+        const rm = getLineMeta(r.line);
+        const rt = calculateSalePrice(r.q, r.pr, rm.unitPrice, rm.promo3Price);
+        const rs = computeOrderSplit(r.line, r.q, rt, null, mAll);
+        return { ...r, rt, rs };
+      });
+
+      return `
+        <div class="space-y-2.5">
+          <div class="grid grid-cols-2 gap-2 tnum">
+            <div class="p-3 rounded-2xl bg-[#38BDF8]/12 border border-[#38BDF8]/30">
+              <p class="text-[10px] font-bold uppercase tracking-wide text-sky-200/80">В Сбер (на закупку)</p>
+              <p class="text-2xl font-extrabold text-[#38BDF8] mt-0.5 leading-none">${formatRub(sp.sber)}</p>
+              <p class="text-[10px] text-sky-200/70 mt-1">${sp.reserve > 0 ? `себест. ${formatRub(sp.costTotal)} + запас ${formatRub(sp.reserve)}` : `себест. ${formatRub(sp.costTotal)}`}</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-[#22C55E]/12 border border-[#22C55E]/30">
+              <p class="text-[10px] font-bold uppercase tracking-wide text-emerald-200/80">Себе в карман</p>
+              <p class="text-2xl font-extrabold text-[#22C55E] mt-0.5 leading-none">${formatRub(sp.pocket)}</p>
+              <p class="text-[10px] text-emerald-200/70 mt-1">из суммы ${formatRub(total)} (прибыль ${formatRub(sp.profit)})</p>
+            </div>
+          </div>
+
+          ${sp.shortfall > 0 ? `
+            <div class="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/35 text-[11px] text-rose-200 leading-snug">
+              ⚠️ В Сбер не хватает <b>${formatRub(sp.shortfall)}</b> на следующую закупку! Переключи на «Умный ✓» сверху.
+            </div>
+          ` : ''}
+
+          <div class="flex gap-2">
+            <button type="button" onclick="copySplitCalcSummary()" class="flex-1 py-2 rounded-xl bg-white/[0.07] border border-white/[0.08] text-[11px] font-bold text-slate-200 active:scale-95 transition">📋 Скопировать дележ</button>
+          </div>
+
+          <!-- Компактная шпаргалка на оба корма -->
+          <div class="rounded-2xl bg-black/30 border border-white/[0.06] divide-y divide-white/[0.05] text-[11px] tnum">
+            <div class="px-3 py-1.5 flex items-center justify-between text-[9.5px] font-bold uppercase text-slate-500">
+              <span>Шпаргалка</span>
+              <div class="flex gap-3"><span class="w-14 text-right text-sky-400/80">В Сбер</span><span class="w-14 text-right text-emerald-400/80">Себе</span></div>
+            </div>
+            ${cheatRows.map(c => `
+              <div class="px-3 py-1.5 flex items-center justify-between">
+                <span class="text-slate-300 font-medium">${c.lbl} <span class="text-slate-500">(${formatRub(c.rt)})</span></span>
+                <div class="flex gap-3 font-bold">
+                  <span class="w-14 text-right text-[#38BDF8]">${formatRub(c.rs.sber)}</span>
+                  <span class="w-14 text-right text-[#22C55E]">${formatRub(c.rs.pocket)}</span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <p class="text-[10px] text-slate-500 leading-snug px-0.5">
+            💡 Своя кошка: 1 банка стоит ~${Math.round(mAll.premUnitCost)} ₽ — если ест из общего запаса, раз в месяц докидывай это в Сбер.
+          </p>
+        </div>
+      `;
+    }
+
+    function copySplitCalcSummary() {
+      const sc = uiState.splitCalc;
+      const meta = getLineMeta(sc.line);
+      const qty = Math.max(1, Number(sc.qty) || 1);
+      const total = calculateSalePrice(qty, sc.promo, meta.unitPrice, meta.promo3Price);
+      const customCost = sc.customUnitCost !== '' && Number(sc.customUnitCost) > 0 ? Number(sc.customUnitCost) : null;
+      const sp = computeOrderSplit(sc.line, qty, total, customCost);
+      const txt = `💳 Дележ продажи (${meta.label}, ${qty} шт — ${formatRub(total)}):\n• В Сбер (на закупку): ${formatRub(sp.sber)} (себест. ${formatRub(sp.costTotal)}${sp.reserve > 0 ? ` + запас ${formatRub(sp.reserve)}` : ''})\n• Себе в карман: ${formatRub(sp.pocket)}`;
+      copyTextToClipboard(txt, 'Расчёт Сбер/Карман скопирован!');
     }
 
     function getClientById(id) { return appData.clients.find(c => c.id === id) || null; }
@@ -1247,6 +1452,9 @@
           </button>
         </section>
 
+        <!-- Быстрый калькулятор: Сколько в Сбер, а сколько себе -->
+        ${buildSplitCalculatorCard(mAll)}
+
         <!-- Морозилка: Физически / Бронь / Свободно -->
         <section class="freezer-glow rounded-[22px] p-4">
           <div class="flex items-center justify-between gap-2">
@@ -1381,9 +1589,10 @@
             </div>
           </div>
 
-          ${promoGap < 0 ? `
-            <div class="p-3 rounded-2xl bg-[#F59E0B]/10 border border-[#F59E0B]/25 text-[11px] text-amber-100 leading-snug">
-              💡 <b>Внимание по акции 3 шт:</b> после отчисления «в карман» фонду не хватает <b>${formatRub(Math.abs(promoGap))}</b> на себестоимость 3 банок (на акциях выгоднее временно снижать % в карман или считать это вложением в привлечение нового клиента).
+          ${(appData.settings.splitMode === 'percent' && promoGap < 0) ? `
+            <div class="p-3 rounded-2xl bg-[#F59E0B]/10 border border-[#F59E0B]/25 text-[11px] text-amber-100 leading-snug flex items-center justify-between gap-2">
+              <span>💡 На акции 3 шт при старом «%» фонду не хватает <b>${formatRub(Math.abs(promoGap))}</b>.</span>
+              <button onclick="setSplitMode('smart')" class="shrink-0 px-2.5 py-1 rounded-lg bg-[#22C55E] text-slate-950 font-extrabold text-[10px]">Умный</button>
             </div>
           ` : ''}
 
@@ -2402,6 +2611,7 @@
     function computeSaleFormTotals() {
       const stdMeta = getLineMeta('standard');
       const premMeta = getLineMeta('premium');
+      const mAll = computeMetrics('all');
       if (saleForm.mode === 'mix') {
         const sq = Math.max(0, Number(saleForm.mixStdQty) || 0);
         const pq = Math.max(0, Number(saleForm.mixPremQty) || 0);
@@ -2412,10 +2622,15 @@
         const ratio = autoPrice > 0 ? finalPrice / autoPrice : 1;
         const stdPrice = Math.round(stdAuto * ratio);
         const premPrice = Math.max(0, finalPrice - stdPrice);
-        const pocketShare = Math.round(stdPrice * (stdMeta.pocketPercent / 100)) + Math.round(premPrice * (premMeta.pocketPercent / 100));
+        const spStd = sq > 0 ? computeOrderSplit('standard', sq, stdPrice, null, mAll) : { pocket: 0, sber: 0, costTotal: 0, reserve: 0, shortfall: 0 };
+        const spPrem = pq > 0 ? computeOrderSplit('premium', pq, premPrice, null, mAll) : { pocket: 0, sber: 0, costTotal: 0, reserve: 0, shortfall: 0 };
         return {
           isMix: true, sq, pq, stdPrice, premPrice, autoPrice, finalPrice,
-          pocketShare, fundShare: finalPrice - pocketShare,
+          pocketShare: spStd.pocket + spPrem.pocket,
+          fundShare: spStd.sber + spPrem.sber,
+          costTotal: spStd.costTotal + spPrem.costTotal,
+          reserveTotal: spStd.reserve + spPrem.reserve,
+          shortfall: spStd.shortfall + spPrem.shortfall,
           weightKg: formatWeightKg(sq * stdMeta.weightKg + pq * premMeta.weightKg),
           savings: ((saleForm.applyPromo && sq >= 3) ? (stdMeta.unitPrice * 3 - stdMeta.promo3Price) : 0) + ((saleForm.applyPromo && pq >= 3) ? (premMeta.unitPrice * 3 - premMeta.promo3Price) : 0),
           promoEligible: sq >= 3 || pq >= 3
@@ -2425,9 +2640,11 @@
       const q = Math.max(1, Number(saleForm.qty) || 1);
       const autoPrice = calculateSalePrice(q, saleForm.applyPromo, meta.unitPrice, meta.promo3Price);
       const finalPrice = saleForm.manualPrice !== null ? saleForm.manualPrice : autoPrice;
-      const pocketShare = Math.round(finalPrice * (meta.pocketPercent / 100));
+      const sp = computeOrderSplit(saleForm.mode, q, finalPrice, null, mAll);
       return {
-        isMix: false, meta, q, autoPrice, finalPrice, pocketShare, fundShare: finalPrice - pocketShare,
+        isMix: false, meta, q, autoPrice, finalPrice,
+        pocketShare: sp.pocket, fundShare: sp.sber,
+        costTotal: sp.costTotal, reserveTotal: sp.reserve, shortfall: sp.shortfall,
         weightKg: formatWeightKg(q * meta.weightKg),
         savings: (saleForm.applyPromo && q >= 3) ? (meta.unitPrice * 3 - meta.promo3Price) : 0,
         promoEligible: q >= 3
@@ -2534,10 +2751,17 @@
 
           <input type="text" value="${escapeHtml(saleForm.note)}" oninput="saleForm.note=this.value" placeholder="Заметка (напр. заберёт в 19:00, оплата нал)..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/35 border border-white/10 text-xs text-white placeholder-slate-500" />
 
-          <div id="sale-preview-box" class="p-3 rounded-2xl bg-black/30 border border-white/[0.06] grid grid-cols-3 gap-2 text-center tnum">
-            <div><p class="text-[10px] text-slate-400">В карман</p><p class="text-xs font-bold text-[#22C55E] mt-0.5">+${formatRub(calc.pocketShare)}</p></div>
-            <div><p class="text-[10px] text-slate-400">В фонд</p><p class="text-xs font-bold text-slate-200 mt-0.5">+${formatRub(calc.fundShare)}</p></div>
-            <div><p class="text-[10px] text-slate-400">Вес</p><p class="text-xs font-bold text-[#38BDF8] mt-0.5">${calc.weightKg} кг</p></div>
+          <div id="sale-preview-box" class="p-3 rounded-2xl bg-black/30 border border-white/[0.08] grid grid-cols-2 gap-2 text-center tnum">
+            <div class="p-2 rounded-xl bg-[#38BDF8]/10 border border-[#38BDF8]/25">
+              <p class="text-[10px] text-sky-200/80 font-bold">Перевести в Сбер</p>
+              <p class="text-sm font-extrabold text-[#38BDF8] mt-0.5">${formatRub(calc.fundShare)}</p>
+              <p class="text-[9.5px] text-sky-200/60">себест. ${formatRub(calc.costTotal)}${calc.reserveTotal > 0 ? ` + ${formatRub(calc.reserveTotal)}` : ''}</p>
+            </div>
+            <div class="p-2 rounded-xl bg-[#22C55E]/10 border border-[#22C55E]/25">
+              <p class="text-[10px] text-emerald-200/80 font-bold">Себе в карман</p>
+              <p class="text-sm font-extrabold text-[#22C55E] mt-0.5">+${formatRub(calc.pocketShare)}</p>
+              <p class="text-[9.5px] text-emerald-200/60">вес ${calc.weightKg} кг</p>
+            </div>
           </div>
 
           <button id="sale-submit-btn" onclick="submitSale()" class="w-full py-3.5 rounded-2xl font-extrabold text-sm shadow-xl active:scale-[0.98] transition tnum ${
@@ -2576,9 +2800,16 @@
       if (pi && saleForm.manualPrice === null) pi.value = calc.finalPrice;
       const box = document.getElementById('sale-preview-box');
       if (box) box.innerHTML = `
-        <div><p class="text-[10px] text-slate-400">В карман</p><p class="text-xs font-bold text-[#22C55E] mt-0.5">+${formatRub(calc.pocketShare)}</p></div>
-        <div><p class="text-[10px] text-slate-400">В фонд</p><p class="text-xs font-bold text-slate-200 mt-0.5">+${formatRub(calc.fundShare)}</p></div>
-        <div><p class="text-[10px] text-slate-400">Вес</p><p class="text-xs font-bold text-[#38BDF8] mt-0.5">${calc.weightKg} кг</p></div>
+        <div class="p-2 rounded-xl bg-[#38BDF8]/10 border border-[#38BDF8]/25">
+          <p class="text-[10px] text-sky-200/80 font-bold">Перевести в Сбер</p>
+          <p class="text-sm font-extrabold text-[#38BDF8] mt-0.5">${formatRub(calc.fundShare)}</p>
+          <p class="text-[9.5px] text-sky-200/60">себест. ${formatRub(calc.costTotal)}${calc.reserveTotal > 0 ? ` + ${formatRub(calc.reserveTotal)}` : ''}</p>
+        </div>
+        <div class="p-2 rounded-xl bg-[#22C55E]/10 border border-[#22C55E]/25">
+          <p class="text-[10px] text-emerald-200/80 font-bold">Себе в карман</p>
+          <p class="text-sm font-extrabold text-[#22C55E] mt-0.5">+${formatRub(calc.pocketShare)}</p>
+          <p class="text-[9.5px] text-emerald-200/60">вес ${calc.weightKg} кг</p>
+        </div>
       `;
       const btn = document.getElementById('sale-submit-btn');
       if (btn) btn.textContent = `${saleForm.editId ? 'Сохранить' : (saleForm.status === 'reserved' ? 'Сохранить бронь' : 'Записать продажу')} • ${formatRub(calc.finalPrice)}`;
@@ -2632,13 +2863,13 @@
         return;
       }
 
+      const mAll = computeMetrics('all');
       const addRow = (line, qty, total, isPromo, extraNote) => {
-        const meta = getLineMeta(line);
-        const pShare = Math.round(total * (meta.pocketPercent / 100));
+        const sp = computeOrderSplit(line, qty, total, null, mAll);
         appData.sales.push({
           id: genId('s'), line, status: saleForm.status, delivery: saleForm.delivery, channel: saleForm.channel,
           date: dateVal, clientId, qty, isPromoApplied: isPromo, totalPrice: total,
-          pocketShare: pShare, fundShare: total - pShare, note: (saleForm.note.trim() || extraNote)
+          pocketShare: sp.pocket, fundShare: sp.sber, note: (saleForm.note.trim() || extraNote)
         });
         if (saleForm.status === 'paid') {
           if (line === 'premium') appData.inventory.premiumFreezerStock -= qty;
@@ -2655,7 +2886,9 @@
 
       saveData(); closeModal(); renderAll();
       showToast(
-        saleForm.status === 'reserved' ? `📌 Бронь сохранена (${formatRub(calc.finalPrice)})` : `Продажа записана! В карман +${formatRub(calc.pocketShare)}`,
+        saleForm.status === 'reserved'
+          ? `📌 Бронь сохранена (${formatRub(calc.finalPrice)})`
+          : `В Сбер: ${formatRub(calc.fundShare)} · Себе: ${formatRub(calc.pocketShare)}`,
         'success'
       );
     }
@@ -3034,6 +3267,20 @@
             </div>
           </div>
 
+          <div class="space-y-2 pt-2 border-t border-white/[0.06]">
+            <h3 class="text-xs font-bold uppercase text-[#22C55E]">💳 Правило дележа денег</h3>
+            <div class="grid grid-cols-2 p-1 rounded-xl bg-black/35 border border-white/[0.06] text-[11px] font-bold gap-1">
+              <button type="button" onclick="appData.settings.splitMode='smart'; saveData(); openSettingsModal()" class="py-2 rounded-lg ${(s.splitMode || 'smart') === 'smart' ? 'bg-[#22C55E] text-slate-950' : 'text-slate-400'}">Умный (от себест.)</button>
+              <button type="button" onclick="appData.settings.splitMode='percent'; saveData(); openSettingsModal()" class="py-2 rounded-lg ${s.splitMode === 'percent' ? 'bg-[#F59E0B] text-slate-950' : 'text-slate-400'}">Старый % выручки</button>
+            </div>
+            ${(s.splitMode || 'smart') === 'smart' ? `
+              <div>
+                <label class="text-[10.5px] text-slate-400">% чистой прибыли в карман (остальное — подушка в Сбер)</label>
+                <input id="set-profit-pct" type="number" min="0" max="100" value="${s.profitToPocketPct ?? 80}" class="w-full mt-1 px-3 py-2 rounded-xl bg-black/35 border border-[#22C55E]/30 text-sm font-bold text-[#22C55E] tnum" />
+              </div>
+            ` : `<p class="text-[10.5px] text-slate-400">Используются поля «Карман (%)» выше.</p>`}
+          </div>
+
           <div class="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.06]">
             <div><label class="text-[10.5px] text-slate-400">Стартовый фонд (₽)</label><input id="set-start-fund" type="number" value="${s.startingFund}" class="w-full mt-1 px-3 py-2 rounded-xl bg-black/35 border border-white/10 text-sm font-bold text-white tnum" /></div>
             <div><label class="text-[10.5px] text-slate-400">Проморозка (суток)</label><input id="set-freeze-days" type="number" min="1" max="14" value="${s.freezeDaysPrem}" class="w-full mt-1 px-3 py-2 rounded-xl bg-black/35 border border-white/10 text-sm font-bold text-white tnum" /></div>
@@ -3067,6 +3314,8 @@
       s.premiumUnitPrice = Math.max(1, Math.round(Number(document.getElementById('set-prem-unit-price').value) || 230));
       s.premiumPromo3Price = Math.max(1, Math.round(Number(document.getElementById('set-prem-promo-price').value) || 600));
       s.premiumPocketPercent = Math.max(0, Math.min(100, Math.round(Number(document.getElementById('set-prem-pocket-pct').value) ?? 35)));
+      const profitPctEl = document.getElementById('set-profit-pct');
+      if (profitPctEl) s.profitToPocketPct = Math.max(0, Math.min(100, Math.round(Number(profitPctEl.value) ?? 80)));
       s.startingFund = Math.round(Number(document.getElementById('set-start-fund').value) || 0);
       const fd = Math.max(1, Math.min(14, Math.round(Number(document.getElementById('set-freeze-days').value) || 5)));
       s.freezeDaysPrem = fd; s.freezeDaysStd = fd;
